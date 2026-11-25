@@ -1,5 +1,6 @@
 package mcpreflight.fixture;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
@@ -12,9 +13,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -36,19 +39,30 @@ import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
 public final class McpreflightRuntimeFixture implements ClientModInitializer {
+    private static final String WORLD_DIR = "mcpreflight-synthetic-world";
     private static final String RESULT_FILE = "mcpreflight-fixture-result.json";
     private final Map<String, String> results = new LinkedHashMap<>();
     private final AtomicBoolean worldLaunched = new AtomicBoolean(false);
+    private final AtomicBoolean clientStarted = new AtomicBoolean(false);
+    private final AtomicInteger clientTicks = new AtomicInteger(0);
     private final AtomicInteger serverTicks = new AtomicInteger(0);
 
-    // Multi-tick state for ThreadedLevelLightEngine settlement.
+    // Multi-tick state for ThreadedLevelLightEngine settlement and save/reload cycle.
     private int stage = 0;
     private int nextStageTick = 5;
+    private boolean waitingForDisconnect = false;
+    private boolean reloadRequested = false;
+    private boolean confirmClicked = false;
+    private int reloadVerifyTick = -1;
+
     private Mob shadowTroll;
     private Mob graveyardMob;
     private Method invokerBridge;
@@ -60,6 +74,14 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
     private boolean gySunTrue;
     private boolean gyShadeAllFalse;
 
+    // Persisted block coordinates for save/reload verification.
+    private static final BlockPos POS_SMOLDERING_TRUE = new BlockPos(20, 65, 0);
+    private static final BlockPos POS_SMOLDERING_FALSE = new BlockPos(21, 65, 0);
+    private static final BlockPos POS_HERRINGBONE = new BlockPos(22, 65, 0);
+    private Block placedSmolderingBlock;
+    private Block placedHerringboneBlock;
+    private BooleanProperty smolderingProperty;
+
     @Override
     public void onInitializeClient() {
         log("Initializing mcpreflight synthetic runtime fixture");
@@ -67,13 +89,81 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
             log("CLIENT_STARTED reached");
             runClientChecks();
             writeResults();
-            if (worldLaunched.compareAndSet(false, true)) {
-                client.execute(() -> launchSyntheticWorld(client));
+            clientStarted.set(true);
+        });
+
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (clientStarted.get() && !worldLaunched.get()) {
+                if (!confirmClicked) {
+                    return;
+                }
+                try {
+                    client.getModelManager().getBlockStateModelSet();
+                } catch (Throwable notReadyYet) {
+                    return;
+                }
+                if (clientTicks.incrementAndGet() >= 20 && worldLaunched.compareAndSet(false, true)) {
+                    log("TitleScreen + ModelManager ready after 20 ticks; launching synthetic world");
+                    launchSyntheticWorld(client);
+                }
+                return;
+            }
+            if (waitingForDisconnect && !reloadRequested && client.getSingleplayerServer() == null) {
+                reloadRequested = true;
+                log("Integrated server stopped after save; reopening world from disk");
+                client.createWorldOpenFlows().openWorld(WORLD_DIR, () -> {
+                    log("openWorld cancelled callback invoked");
+                    record("world.save_and_reload", "FAIL", "openWorld cancelled");
+                    writeResults();
+                    client.stop();
+                });
+            }
+        });
+
+        net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+            if (screen instanceof TitleScreen && !confirmClicked) {
+                confirmClicked = true;
+                log("TitleScreen initialized");
+            }
+            if (worldLaunched.get() && client.getSingleplayerServer() == null && screen != null) {
+                String sname = screen.getClass().getName();
+                if (sname.contains("Confirm")) {
+                    for (var child : screen.children()) {
+                        if (child instanceof net.minecraft.client.gui.components.Button btn) {
+                            String txt = btn.getMessage().getString().toLowerCase(java.util.Locale.ROOT);
+                            if (txt.contains("proceed") || txt.contains("know") || txt.contains("yes")) {
+                                log("Auto-confirming world dialog (" + sname + "): " + btn.getMessage().getString());
+                                client.execute(() -> btn.onPress(new net.minecraft.client.input.KeyEvent(0, 0, 0)));
+                                break;
+                            }
+                        }
+                    }
+                }
             }
         });
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int tick = serverTicks.incrementAndGet();
+            if (reloadRequested) {
+                if (reloadVerifyTick < 0) {
+                    reloadVerifyTick = tick + 4;
+                    return;
+                }
+                if (stage == 4 || tick < reloadVerifyTick) {
+                    return;
+                }
+                stage = 4;
+                try {
+                    verifyReloadedWorld(server);
+                } catch (Throwable t) {
+                    record("world.save_and_reload", "FAIL", t.toString());
+                } finally {
+                    writeResults();
+                    log("Requesting clean client shutdown after reload verification");
+                    Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
+                }
+                return;
+            }
             if (stage >= 3 || tick < nextStageTick) {
                 return;
             }
@@ -86,12 +176,12 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
                 } else if (stage == 1) {
                     runStage1ShadeAndSwitchToNight(server, tick);
                 } else if (stage == 2) {
-                    runStage2NightAndGlidersAndFinish(server, tick);
+                    runStage2NightGlidersSmolderingAndSave(server, tick);
                 }
             } catch (Throwable t) {
                 log("Server stage " + stage + " threw: " + t);
                 t.printStackTrace(System.out);
-                stage = 3;
+                stage = 4;
                 writeResults();
                 Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
             }
@@ -195,7 +285,7 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
                     WorldDataConfiguration.DEFAULT);
             WorldOptions options = new WorldOptions(12345L, false, false);
             client.createWorldOpenFlows().createFreshLevel(
-                    "mcpreflight-synthetic-world",
+                    WORLD_DIR,
                     settings,
                     options,
                     WorldPresets::createTestWorldDimensions,
@@ -329,8 +419,8 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
         nextStageTick = tick + 6;
     }
 
-    private void runStage2NightAndGlidersAndFinish(MinecraftServer server, int tick) throws Exception {
-        log("Stage 2 (night + gliders) on server tick " + tick);
+    private void runStage2NightGlidersSmolderingAndSave(MinecraftServer server, int tick) throws Exception {
+        log("Stage 2 (night + gliders + smoldering/PFM + save) on server tick " + tick);
 
         if (!FabricLoader.getInstance().isModLoaded("aerialhell")) {
             record("aerialhell.shadow_troll.day_night_shade", "SKIP", "aerialhell not loaded");
@@ -369,11 +459,125 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
 
         checkReliableGlidersCrafting(server);
         checkReliableGlidersGliding(server);
+        checkSmolderingAndPfm(server.overworld());
 
         stage = 3;
         writeResults();
-        log("Requesting clean client shutdown");
-        Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
+        log("Saving synthetic world and disconnecting to verify save/reload persistence");
+        server.saveEverything(false, true, true);
+        waitingForDisconnect = true;
+        Minecraft.getInstance().execute(() -> Minecraft.getInstance().disconnect(new TitleScreen(), false));
+    }
+
+    private void checkSmolderingAndPfm(ServerLevel overworld) {
+        boolean gyLoaded = FabricLoader.getInstance().isModLoaded("graveyard");
+        boolean pfmLoaded = FabricLoader.getInstance().isModLoaded("pfm");
+        if (!gyLoaded || !pfmLoaded) {
+            record("graveyard.pfm.smoldering_wood_light", "SKIP",
+                    "graveyard=" + gyLoaded + ", pfm=" + pfmLoaded);
+            return;
+        }
+        try {
+            Class<?> smolderingClass = Class.forName("com.lion.graveyard.blocks.SmolderingWood");
+            Field propField = smolderingClass.getField("SMOLDERING");
+            smolderingProperty = (BooleanProperty) propField.get(null);
+            Method lightMethod = smolderingClass.getMethod("light", BlockState.class);
+
+            Block smolderingBlock = null;
+            Block herringboneBlock = null;
+            String smolderingId = null;
+            String herringboneId = null;
+
+            for (var entry : BuiltInRegistries.BLOCK.entrySet()) {
+                Identifier id = entry.getKey().identifier();
+                Block b = entry.getValue();
+                if (smolderingBlock == null
+                        && "graveyard".equals(id.getNamespace())
+                        && b.defaultBlockState().hasProperty(smolderingProperty)) {
+                    smolderingBlock = b;
+                    smolderingId = id.toString();
+                }
+                if (b.getClass().getName().equals("com.unlikepaladin.pfm.blocks.HerringbonePlankBlock")) {
+                    if (herringboneBlock == null || id.getPath().contains("smoldering") || id.getPath().contains("scorched")) {
+                        herringboneBlock = b;
+                        herringboneId = id.toString();
+                    }
+                }
+            }
+
+            if (smolderingBlock == null || herringboneBlock == null) {
+                record("graveyard.pfm.smoldering_wood_light", "FAIL",
+                        "smolderingBlock=" + smolderingId + " herringboneBlock=" + herringboneId);
+                return;
+            }
+
+            BlockState stateTrue = smolderingBlock.defaultBlockState().setValue(smolderingProperty, true);
+            BlockState stateFalse = smolderingBlock.defaultBlockState().setValue(smolderingProperty, false);
+            BlockState stateHerringbone = herringboneBlock.defaultBlockState();
+
+            int lightTrue = (Integer) lightMethod.invoke(null, stateTrue);
+            int lightFalse = (Integer) lightMethod.invoke(null, stateFalse);
+            int lightHerringbone = (Integer) lightMethod.invoke(null, stateHerringbone);
+            boolean hbHasNoSmoldering = !stateHerringbone.hasProperty(smolderingProperty);
+            boolean emissionOk = stateTrue.getLightEmission() == 3
+                    && stateFalse.getLightEmission() == 0
+                    && stateHerringbone.getLightEmission() == 0;
+
+            // Place blocks and exercise state transition false -> true in the live world.
+            overworld.setBlockAndUpdate(POS_SMOLDERING_TRUE, stateFalse);
+            overworld.setBlockAndUpdate(POS_SMOLDERING_TRUE, stateTrue);
+            overworld.setBlockAndUpdate(POS_SMOLDERING_FALSE, stateFalse);
+            overworld.setBlockAndUpdate(POS_HERRINGBONE, stateHerringbone);
+
+            BlockState readTrue = overworld.getBlockState(POS_SMOLDERING_TRUE);
+            BlockState readFalse = overworld.getBlockState(POS_SMOLDERING_FALSE);
+            BlockState readHb = overworld.getBlockState(POS_HERRINGBONE);
+            boolean placedOk = readTrue.getBlock() == smolderingBlock
+                    && Boolean.TRUE.equals(readTrue.getValue(smolderingProperty))
+                    && readTrue.getLightEmission() == 3
+                    && readFalse.getBlock() == smolderingBlock
+                    && Boolean.FALSE.equals(readFalse.getValue(smolderingProperty))
+                    && readFalse.getLightEmission() == 0
+                    && readHb.getBlock() == herringboneBlock
+                    && readHb.getLightEmission() == 0;
+
+            placedSmolderingBlock = smolderingBlock;
+            placedHerringboneBlock = herringboneBlock;
+
+            boolean ok = lightTrue == 3 && lightFalse == 0 && lightHerringbone == 0
+                    && hbHasNoSmoldering && emissionOk && placedOk;
+            record("graveyard.pfm.smoldering_wood_light", ok ? "PASS" : "FAIL",
+                    "smoldering=" + smolderingId + " herringbone=" + herringboneId
+                            + " lightTrue=" + lightTrue + " lightFalse=" + lightFalse
+                            + " lightHb=" + lightHerringbone + " placedOk=" + placedOk);
+        } catch (Throwable t) {
+            record("graveyard.pfm.smoldering_wood_light", "FAIL", t.toString());
+        }
+    }
+
+    private void verifyReloadedWorld(MinecraftServer server) {
+        ServerLevel overworld = server.overworld();
+        if (placedSmolderingBlock == null || placedHerringboneBlock == null || smolderingProperty == null) {
+            // Still verify the world reloaded cleanly with a stone floor block.
+            boolean ok = overworld.getBlockState(new BlockPos(0, 64, 0)).is(Blocks.STONE);
+            record("world.save_and_reload", ok ? "PASS" : "FAIL", "reloaded_stone_floor=" + ok);
+            return;
+        }
+        BlockState readTrue = overworld.getBlockState(POS_SMOLDERING_TRUE);
+        BlockState readFalse = overworld.getBlockState(POS_SMOLDERING_FALSE);
+        BlockState readHb = overworld.getBlockState(POS_HERRINGBONE);
+        boolean ok = readTrue.getBlock() == placedSmolderingBlock
+                && Boolean.TRUE.equals(readTrue.getValue(smolderingProperty))
+                && readTrue.getLightEmission() == 3
+                && readFalse.getBlock() == placedSmolderingBlock
+                && Boolean.FALSE.equals(readFalse.getValue(smolderingProperty))
+                && readFalse.getLightEmission() == 0
+                && readHb.getBlock() == placedHerringboneBlock
+                && readHb.getLightEmission() == 0;
+        record("world.save_and_reload", ok ? "PASS" : "FAIL",
+                "persistedTrue=" + (readTrue.getBlock() == placedSmolderingBlock)
+                        + " persistedFalse=" + (readFalse.getBlock() == placedSmolderingBlock)
+                        + " persistedHb=" + (readHb.getBlock() == placedHerringboneBlock));
     }
 
     private void checkReliableGlidersCrafting(MinecraftServer server) {

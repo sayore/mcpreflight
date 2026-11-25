@@ -1,28 +1,29 @@
-# mcpreflight — Handoff & Recovery Status
+# mcpreflight — Handoff & Release Status (`v0.1.0`)
 
-Zuletzt aktualisiert: 2026-11-25 (nach autorisierter Phase-4-Runtime-Qualifikation)
+Zuletzt aktualisiert: 2026-11-25
 
-## 1. Aktueller Implementierungsstand
+## 1. Release-Stand
 
-- **Repository**: `/home/ameliek/repos/mcpreflight` (Git-Tag `v0.1.0-rc1` auf `main`; verbleibt auf RC-Stand wegen offenem CCTestgrounds-Blocker BL-3).
-- **Installierte CLI**: `~/.local/bin/mcpreflight` -> `/home/ameliek/repos/mcpreflight/target/release/mcpreflight`
-- **Dynamische Phase-4-Qualifikation (freigegeben & ausgeführt)**:
-  - **Sandbox + SDL3 X11 EGL (`launch.sh`)**: `SDL_VIDEO_DRIVER=x11`, `SDL_VIDEO_FORCE_EGL=1`, `XDG_RUNTIME_DIR=/run` ermöglicht vollständigen Minecraft-26.3-Start unter privatem `Xvfb` + Mesa `llvmpipe` ohne GPU/Host-Display.
-  - **Aerial Hell × Graveyard (`aerialhell-graveyard-invoker`)**: **DYNAMISCH QUALIFIZIERT** (`run-aAAO48` Reproduktion; `run-7Em665`: `Mob.class` `vanilla_is_private: true` + `invoker_present: true`, `0` JVM-Fehler unter `-Xverify:all`, 4/4 Fixture-Fälle `PASS`).
-  - **Reliable Gliders (`reliable-gliders-emi-mitigation`)**: **DYNAMISCH QUALIFIZIERT ALS MITIGATION** (`run-7Em665`: Crafting & Gliding `PASS`; EMI nicht in CCTestgrounds installiert, JEI im Einsatz).
-  - **StrawberryLib / DataSync**: Bleibt strikt **`PLAN_ONLY`**.
-  - **Vollständiges CCTestgrounds (143 Mods, `run-l8jG9t`)**: Aerial Hell × Graveyard bestand ohne Linkage-Fehler; neuer Runtime-Blocker **PFM 1.5.1 × Graveyard 4.0.0** (`SmolderingWood.light` → `IllegalArgumentException`) entdeckt und in `run-G7AsAd` isoliert reproduziert.
-  - **Crash-Klassifikation (`crates/validation/src/lib.rs`)**: Erfasst Entrypoint-/Runtime-Crashes nun explizit als `RUNTIME_CRASH_OBSERVED` (Exit 1) inkl. neuem Unit-Test.
+- **Version / Tag**: `v0.1.0` (lokaler Git-Tag auf `main`, kein externer Push).
+- **Installierte CLI**: `~/.local/bin/mcpreflight` -> `/home/ameliek/repos/mcpreflight/target/release/mcpreflight`.
+- **Komponenten (`mcpreflight doctor`)**: InterMed, Fabric Loader 0.20.1, Uika, `AerialHellInvokerPatch`, `GraveyardSmolderingLightPatch`, `SophisticatedFluidConfigPatch`.
+- **Phase-4-Abschluss**: **VOLLSTÄNDIG QUALIFIZIERT (`run-8yBfZp`)** — alle 143 Mods von CCTestgrounds mit 4 disjunkten lokalen Patch-Artefakten, 0 entfernten Mods, 9/9 anwendbaren Verhaltens-/Save-/Reload-Cases `PASS`, 0 JVM-Linkage-/Verifier-/Mixin-Fehlern unter `-Xverify:all` und 3.023 unveränderten Produktionsdateien.
 
-## 2. Offener Release-Blocker (BL-3)
+## 2. Qualifizierte Artefakte
 
-- **PFM 1.5.1 (`LGPL-3.0-only`) × Graveyard 4.0.0+mc26.3 (`GPL-3.0-only`)**: `HerringbonePlankBlock` kopiert `BlockBehaviour.Properties` von `SmolderingWood`, dessen `light()`-Lambda `state.getValue(SMOLDERING)` ohne `hasProperty`-Prüfung aufruft.
-- **Nächster konkreter Arbeitsschritt**: Upstream-Fix für Graveyard (`SmolderingWood.light` mit `getOptionalValue`) oder PFM beschaffen/prüfen, anschließend vollständiges CCTestgrounds erneut in der Bubblewrap-Sandbox validieren und bei Erfolg `v0.1.0` lokal taggen.
+- `aerialhell-graveyard-invoker` (`f7b5cdb04188c35820328a312a982532ff5baae54da3afefc97380e2b85b07dd`, CC BY-NC-SA 4.0, lokal)
+- `graveyard-smoldering-light-guard` (`5d296b5dcdc005270eb062d2359138af3995c3db72e94e63327e258c3d7b83d5`, GPL-3.0-only, lokal)
+- `reliable-gliders-emi-mitigation` (`a4b7dd7a7d7df43111d054c0437fb2aca48b4c684d2e1991dafc0227299bc864`, MIT, `MITIGATION`)
+- `sophisticatedbackpacks-fluid-config-guard` (`503d16cfa67201c9de9374f0f7dab25b04a2d879c2a2d127e647a84ff947f468`, GPL-3.0, lokal)
+- `datasync`: bleibt strikt `PLAN_ONLY`.
 
-## 3. Artefaktpfade
+## 3. Dokumentation & Artefaktpfade
 
-- Berichte & Doku im Repo: `PHASE4_REPORT.md`, `RELEASE_READINESS.md`, `CHANGELOG.md`, `INSTALL_AND_ROLLBACK.md`, `THIRD_PARTY_NOTICES.md`, `RUNTIME_VALIDATION.md`, `README.md`.
-- Maschinenlesbares Manifest: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/PHASE4_VALIDATION_MANIFEST.json`
-- Qualifizierte lokale Patch-Artefakte: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/patches/`
-- Synthetisches Runtime-Fixture: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/mcpreflight-runtime-fixture.jar` (`26d2de03c6c0e3f5d314cb99f7453cdbac64c87455bc18a2e483759cf87b82be`)
-- Persistierte Sandbox-Run-Reports: `~/.local/state/mcpreflight/validation/{run-aAAO48,run-7Em665,run-l8jG9t,run-G7AsAd}/report.json`
+- Repo-Dokumentation: `README.md`, `RUNTIME_VALIDATION.md`, `PHASE4_REPORT.md`, `RELEASE_READINESS.md`, `CHANGELOG.md`, `INSTALL_AND_ROLLBACK.md`, `THIRD_PARTY_NOTICES.md`.
+- Validierungsmanifest: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/PHASE4_VALIDATION_MANIFEST.json`
+- Patch-Artefakte: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/patches/`
+- Synthetisches Fixture: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/mcpreflight-runtime-fixture.jar` (`78f59e9e7165be58d50c4278ac9a02514f61bb384a68be6ef3c8191ff0daad44`)
+
+## 4. Nächster optionaler Schritt für den Benutzer
+
+Manuelle Anwendung der 4 verifizierten Patch-Artefakte gemäß `INSTALL_AND_ROLLBACK.md` (nach Backup der 4 Original-JARs und mit mindestens 6 GiB JVM-Heap in Prism für die 143 Mods).

@@ -20,6 +20,8 @@ const CASES: &[&str] = &[
     "reliable_gliders.gliding",
     "reliable_gliders.emi_reload",
     "reliable_gliders.emi_anvil",
+    "graveyard.pfm.smoldering_wood_light",
+    "world.save_and_reload",
 ];
 
 pub fn copy(input: FixtureInput<'_>, production: &Path, run: &Path) -> Result<PathBuf> {

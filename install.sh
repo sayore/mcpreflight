@@ -57,7 +57,7 @@ mkdir -p "$components/uika"
 javac --release 17 -cp "$components/jars/*" -d "$components/uika" @"$components/uika-sources"
 cp -R "$source/resources/." "$components/uika/"
 javac --release 17 -cp "$components/jars/*" -d "$components/fabric" "$root/adapters/fabric/FabricSnapshot.java"
-javac --release 17 -cp "$components/jars/*" -d "$components/repair" "$root/adapters/repair/AerialHellInvokerPatch.java"
+javac --release 17 -cp "$components/jars/*" -d "$components/repair" "$root/adapters/repair/AerialHellInvokerPatch.java" "$root/adapters/repair/GraveyardSmolderingLightPatch.java" "$root/adapters/repair/SophisticatedFluidConfigPatch.java"
 
 cargo build --locked --release --manifest-path "$root/Cargo.toml" --target-dir "$root/target"
 link="$HOME/.local/bin/mcpreflight"

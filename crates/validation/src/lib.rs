@@ -18,6 +18,8 @@ use std::{
 const SCHEMA: &str = "mcpreflight-runtime-validation/v1";
 const PATCH_ID_EMI: &str = "reliable-gliders-emi-mitigation";
 const PATCH_ID_AERIAL: &str = "aerialhell-graveyard-invoker";
+const PATCH_ID_GRAVEYARD_LIGHT: &str = "graveyard-smoldering-light-guard";
+const PATCH_ID_SOPH_FLUID: &str = "sophisticatedbackpacks-fluid-config-guard";
 
 pub fn probe() -> Result<Value> {
     sandbox::probe()
@@ -140,6 +142,10 @@ fn patch_directory(path: &Path) -> Result<PathBuf> {
         Ok(path.join(PATCH_ID_EMI))
     } else if path.join(PATCH_ID_AERIAL).join("manifest.json").is_file() {
         Ok(path.join(PATCH_ID_AERIAL))
+    } else if path.join(PATCH_ID_GRAVEYARD_LIGHT).join("manifest.json").is_file() {
+        Ok(path.join(PATCH_ID_GRAVEYARD_LIGHT))
+    } else if path.join(PATCH_ID_SOPH_FLUID).join("manifest.json").is_file() {
+        Ok(path.join(PATCH_ID_SOPH_FLUID))
     } else {
         Ok(path.join(PATCH_ID_EMI))
     }
@@ -323,7 +329,7 @@ fn runtime(
     }
     fs::write(
         work.join("game/options.txt"),
-        b"preferredGraphicsBackend:\"opengl\"\n",
+        b"preferredGraphicsBackend:\"opengl\"\nonboardAccessibility:false\n",
     )?;
     let launcher = root.join("launch.sh");
     fs::write(&launcher, include_bytes!("launch.sh"))?;
@@ -372,14 +378,14 @@ fn runtime(
             .arg(format!("/stage/game/mods/{}", fixture::FILE_NAME));
     }
     command.args(["--chdir", "/stage/game"]);
-    sandbox::limit_with_cpu(&mut command, wall_seconds.saturating_sub(5).max(25));
+    sandbox::limit_with_cpu(&mut command, wall_seconds.saturating_mul(4).max(115));
     command
         .args([
             "/usr/bin/sh",
             "/input/launch.sh",
             "/input/jdk/bin/java",
             "-Xms256m",
-            "-Xmx3072m",
+            "-Xmx6144m",
             "-XX:ActiveProcessorCount=4",
             "-XX:CompressedClassSpaceSize=128m",
             "-Xverify:all",
@@ -571,9 +577,16 @@ pub fn run(
     let result = (|| -> Result<()> {
         let baseline = mcpreflight_orchestration::scan(path)?;
         report["static"]["baseline"] = summary(&baseline);
-        let mut staged_patches = Vec::new();
+        let mut staged_patches: Vec<Patch> = Vec::new();
+        let mut seen_sources = BTreeSet::new();
         for (idx, p) in patches.iter().enumerate() {
-            staged_patches.push(patch_copy(p, &instance, &root, idx)?);
+            let staged = patch_copy(p, &instance, &root, idx)?;
+            ensure!(
+                seen_sources.insert(staged.source.clone()),
+                "conflicting patch composition: multiple patches target {}",
+                staged.source.display()
+            );
+            staged_patches.push(staged);
         }
         let staged_fixture = runtime_fixture
             .map(|input| fixture::copy(input, &instance.prism_root, &root))
@@ -698,7 +711,11 @@ pub fn repair_validate(
     patch: Option<&Path>,
     approved: bool,
 ) -> Result<Value> {
-    if id != PATCH_ID_EMI && id != PATCH_ID_AERIAL {
+    if id != PATCH_ID_EMI
+        && id != PATCH_ID_AERIAL
+        && id != PATCH_ID_GRAVEYARD_LIGHT
+        && id != PATCH_ID_SOPH_FLUID
+    {
         return Ok(
             json!({"schema":SCHEMA,"patch_id":id,"state":"PLAN_ONLY","exit_code":2,
             "reason":"no runtime-qualified executable repair recipe for this ID"}),

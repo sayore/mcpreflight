@@ -55,6 +55,8 @@ impl Components {
             "fabric/FabricSnapshot.class",
             "uika/net/exoego/uika/cli/Main.class",
             "repair/AerialHellInvokerPatch.class",
+            "repair/GraveyardSmolderingLightPatch.class",
+            "repair/SophisticatedFluidConfigPatch.class",
         ] {
             if !self.home.join(path).is_file() {
                 bail!("component missing: {path}");

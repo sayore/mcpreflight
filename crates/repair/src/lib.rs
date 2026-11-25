@@ -29,6 +29,18 @@ const AERIAL_INVOKER_CLASS: &str =
 const AERIAL_WIDENING_LINE: &str =
     "accessible method net/minecraft/world/entity/Mob isSunBurnTick ()Z";
 
+const SMOLDERING_ID: &str = "GRAVEYARD_SMOLDERING_LIGHT";
+const GRAVEYARD_MOD: &str = "graveyard";
+const GRAVEYARD_PATCH_ID: &str = "graveyard-smoldering-light-guard";
+const GRAVEYARD_SHA256: &str = "9da9acf4745db3c7ff326190b35cc31a3d947a856a442962c2f376d963f3ee3f";
+const GRAVEYARD_SMOLDERING_CLASS: &str = "com/lion/graveyard/blocks/SmolderingWood.class";
+
+const SOPH_ID: &str = "SOPHISTICATED_FLUID_CONFIG";
+const SOPH_MOD: &str = "sophisticatedbackpacks";
+const SOPH_PATCH_ID: &str = "sophisticatedbackpacks-fluid-config-guard";
+const SOPH_SHA256: &str = "d8a1997c4620d4ad1844128d954a188b94500144908de4e2bc3c12207df2eba3";
+const SOPH_MODITEMS_CLASS: &str = "net/p3pp3rf1y/sophisticatedbackpacks/init/ModItems.class";
+
 struct Recipe {
     id: &'static str,
     strategy: &'static str,
@@ -100,6 +112,42 @@ const RECIPES: &[Recipe] = &[
         ],
         license: "Linked DataSync license reserves rights. No modified original bytes or nested JAR emitted.",
     },
+    Recipe {
+        id: SMOLDERING_ID,
+        strategy: "graveyard-smoldering-light-optional-guard",
+        preconditions: &[
+            "Exact known Graveyard 4.0.0+mc26.3 archive SHA-256",
+            "SmolderingWood.light(BlockState)I unconditionally calls getValue(SMOLDERING)",
+            "Embedded GPL-3.0-only LICENSE is preserved and archive is unsigned",
+        ],
+        diff: &[
+            "SmolderingWood.light(BlockState)I: state.getValue(SMOLDERING) -> state.getOptionalValue(SMOLDERING).orElse(false)",
+            "All other Graveyard classes (including HostileGraveyardEntity) remain byte-identical",
+        ],
+        effect: "Preserves light=3 for SMOLDERING=true and light=0 for SMOLDERING=false while preventing IllegalArgumentException when PFM HerringbonePlankBlock copies SmolderingWood properties",
+        risks: &[
+            "Validate SmolderingWood (true/false), HerringbonePlankBlock, placement, light emission, and save/reload in isolated sandbox",
+        ],
+        license: "Graveyard declares GPL-3.0-only (embedded LICENSE preserved). Local personal adaptation only; do not redistribute without GPL-3.0 source compliance.",
+    },
+    Recipe {
+        id: SOPH_ID,
+        strategy: "sophisticatedbackpacks-server-config-loaded-guard",
+        preconditions: &[
+            "Exact known Sophisticated Backpacks 3.24.1.3-fabric-26.3 archive SHA-256",
+            "ModItems.lambda$registerCapabilities$2 reads Config.SERVER.itemFluidHandlerEnabled before checking Config.SERVER_SPEC.isLoaded()",
+            "Embedded GPL-3.0 LICENSE is preserved and archive is unsigned",
+        ],
+        diff: &[
+            "ModItems.lambda$registerCapabilities$2: guard with if (!Config.SERVER_SPEC.isLoaded()) return null;",
+            "All other Sophisticated Backpacks classes remain byte-identical",
+        ],
+        effect: "Prevents IllegalStateException during pre-world recipe loading (e.g. RebornCore FluidContainerIngredient) while preserving runtime fluid handler behavior once server config is loaded",
+        risks: &[
+            "Validate full world creation, save/reload, and runtime behavior in isolated sandbox",
+        ],
+        license: "Sophisticated Backpacks declares GPL-3.0 (embedded LICENSE preserved). Local personal adaptation only.",
+    },
 ];
 
 fn recipe(id: &str) -> Result<&'static Recipe> {
@@ -115,7 +163,7 @@ pub fn explain(id: &str) -> Result<Value> {
         json!({"finding_id":r.id, "strategy":r.strategy, "preconditions":r.preconditions,
         "proposed_diff":r.diff, "expected_effect":r.effect, "risks":r.risks, "license":r.license,
         "rollback":"Keep the original archive at its recorded SHA-256. Discard the separate artifact.",
-        "build_policy":if id==EMI_ID {"exact-signed-off-metadata-recipe"} else if id==FINAL_ID {"local-non-redistributable-adaptation-recipe"} else {"PLAN_ONLY"}}),
+        "build_policy":if id==EMI_ID {"exact-signed-off-metadata-recipe"} else if id==FINAL_ID || id==SMOLDERING_ID || id==SOPH_ID {"local-non-redistributable-adaptation-recipe"} else {"PLAN_ONLY"}}),
     )
 }
 
@@ -274,6 +322,8 @@ fn components_home() -> Result<PathBuf> {
     let home = project.join(".components");
     ensure!(
         home.join("repair/AerialHellInvokerPatch.class").is_file()
+            && home.join("repair/GraveyardSmolderingLightPatch.class").is_file()
+            && home.join("repair/SophisticatedFluidConfigPatch.class").is_file()
             && home.join("jars/asm-9.10.1.jar").is_file(),
         "repair ASM helper missing; run install.sh"
     );
@@ -440,6 +490,215 @@ fn transform_aerialhell(original: &[u8], java: &Path) -> Result<(Vec<u8>, Value)
     ))
 }
 
+fn transform_graveyard_smoldering(original: &[u8], java: &Path) -> Result<(Vec<u8>, Value)> {
+    ensure!(
+        digest(original) == GRAVEYARD_SHA256,
+        "unqualified Graveyard archive hash"
+    );
+    let mut jar = ZipArchive::new(Cursor::new(original))?;
+    let mut entries = std::collections::BTreeMap::new();
+    for index in 0..jar.len() {
+        let mut entry = jar.by_index(index)?;
+        let name = entry.name().to_owned();
+        let upper = name.to_ascii_uppercase();
+        ensure!(
+            !(upper.starts_with("META-INF/")
+                && [".SF", ".RSA", ".DSA", ".EC"]
+                    .iter()
+                    .any(|ext| upper.ends_with(ext))),
+            "signed archives require publisher intervention"
+        );
+        ensure!(entry.enclosed_name().is_some(), "invalid ZIP entry name");
+        let mut contents = Vec::new();
+        entry.read_to_end(&mut contents)?;
+        ensure!(
+            entries.insert(name, (entry.is_dir(), contents)).is_none(),
+            "duplicate ZIP entry"
+        );
+    }
+    ensure!(
+        entries
+            .get("LICENSE")
+            .is_some_and(|(_, bytes)| String::from_utf8_lossy(bytes).contains("GNU GENERAL PUBLIC LICENSE")),
+        "embedded GPL-3.0 LICENSE missing"
+    );
+    let fmj: Value = serde_json::from_slice(
+        &entries
+            .get("fabric.mod.json")
+            .context("missing Fabric metadata")?
+            .1,
+    )?;
+    ensure!(
+        fmj["id"] == GRAVEYARD_MOD && fmj["version"] == "4.0.0+mc26.3",
+        "unqualified Graveyard metadata"
+    );
+
+    let smoldering_in = entries
+        .get(GRAVEYARD_SMOLDERING_CLASS)
+        .context("missing SmolderingWood.class")?
+        .1
+        .clone();
+    let scratch = tempfile::tempdir_in("/tmp")?;
+    let in_path = scratch.path().join("SmolderingWood.in.class");
+    let out_path = scratch.path().join("SmolderingWood.out.class");
+    fs::write(&in_path, &smoldering_in)?;
+    let components = components_home()?;
+    let cp = format!(
+        "{}:{}",
+        components.join("repair").display(),
+        components.join("jars/asm-9.10.1.jar").display()
+    );
+    let output = std::process::Command::new(java)
+        .args(["-cp", &cp, "GraveyardSmolderingLightPatch"])
+        .arg(&in_path)
+        .arg(&out_path)
+        .output()
+        .context("running GraveyardSmolderingLightPatch ASM helper")?;
+    ensure!(
+        output.status.success(),
+        "GraveyardSmolderingLightPatch failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let smoldering_out = fs::read(&out_path)?;
+    let before_sha = digest(&smoldering_in);
+    let after_sha = digest(&smoldering_out);
+    entries.get_mut(GRAVEYARD_SMOLDERING_CLASS).unwrap().1 = smoldering_out;
+
+    let mut destination = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, (directory, bytes)) in &entries {
+        if *directory {
+            destination.add_directory(name, options)?;
+        } else {
+            destination.start_file(name, options)?;
+            destination.write_all(bytes)?;
+        }
+    }
+    let patched = destination.finish()?.into_inner();
+    let total_classes = entries.keys().filter(|n| n.ends_with(".class")).count();
+    Ok((
+        patched,
+        json!({
+            "class_entries_unchanged": total_classes.saturating_sub(1),
+            "modified_classes": [GRAVEYARD_SMOLDERING_CLASS],
+            "smoldering_wood_sha256_before": before_sha,
+            "smoldering_wood_sha256_after": after_sha,
+            "bytecode_diff": [{
+                "class": GRAVEYARD_SMOLDERING_CLASS,
+                "method": "light(Lnet/minecraft/world/level/block/state/BlockState;)I",
+                "replace": "state.getValue(SMOLDERING) ? 3 : 0",
+                "with": "state.getOptionalValue(SMOLDERING).orElse(false) ? 3 : 0"
+            }],
+            "distribution": "LOCAL_NON_REDISTRIBUTABLE_ONLY",
+            "license_notice": "Graveyard declares GPL-3.0-only (embedded LICENSE preserved). Local personal adaptation only."
+        }),
+    ))
+}
+
+fn transform_sophisticated_fluid(original: &[u8], java: &Path) -> Result<(Vec<u8>, Value)> {
+    ensure!(
+        digest(original) == SOPH_SHA256,
+        "unqualified Sophisticated Backpacks archive hash"
+    );
+    let mut jar = ZipArchive::new(Cursor::new(original))?;
+    let mut entries = std::collections::BTreeMap::new();
+    for index in 0..jar.len() {
+        let mut entry = jar.by_index(index)?;
+        let name = entry.name().to_owned();
+        let upper = name.to_ascii_uppercase();
+        ensure!(
+            !(upper.starts_with("META-INF/")
+                && [".SF", ".RSA", ".DSA", ".EC"]
+                    .iter()
+                    .any(|ext| upper.ends_with(ext))),
+            "signed archives require publisher intervention"
+        );
+        ensure!(entry.enclosed_name().is_some(), "invalid ZIP entry name");
+        let mut contents = Vec::new();
+        entry.read_to_end(&mut contents)?;
+        ensure!(
+            entries.insert(name, (entry.is_dir(), contents)).is_none(),
+            "duplicate ZIP entry"
+        );
+    }
+    ensure!(
+        entries
+            .get("LICENSE")
+            .is_some_and(|(_, bytes)| String::from_utf8_lossy(bytes).contains("GNU GENERAL PUBLIC LICENSE")),
+        "embedded GPL-3.0 LICENSE missing"
+    );
+    let fmj: Value = serde_json::from_slice(
+        &entries
+            .get("fabric.mod.json")
+            .context("missing Fabric metadata")?
+            .1,
+    )?;
+    ensure!(
+        fmj["id"] == SOPH_MOD && fmj["version"] == "3.24.1.3",
+        "unqualified Sophisticated Backpacks metadata"
+    );
+
+    let moditems_in = entries
+        .get(SOPH_MODITEMS_CLASS)
+        .context("missing ModItems.class")?
+        .1
+        .clone();
+    let scratch = tempfile::tempdir_in("/tmp")?;
+    let in_path = scratch.path().join("ModItems.in.class");
+    let out_path = scratch.path().join("ModItems.out.class");
+    fs::write(&in_path, &moditems_in)?;
+    let components = components_home()?;
+    let cp = format!(
+        "{}:{}",
+        components.join("repair").display(),
+        components.join("jars/asm-9.10.1.jar").display()
+    );
+    let output = std::process::Command::new(java)
+        .args(["-cp", &cp, "SophisticatedFluidConfigPatch"])
+        .arg(&in_path)
+        .arg(&out_path)
+        .output()
+        .context("running SophisticatedFluidConfigPatch ASM helper")?;
+    ensure!(
+        output.status.success(),
+        "SophisticatedFluidConfigPatch failed: {}",
+        String::from_utf8_lossy(&output.stderr).trim()
+    );
+    let moditems_out = fs::read(&out_path)?;
+    let before_sha = digest(&moditems_in);
+    let after_sha = digest(&moditems_out);
+    entries.get_mut(SOPH_MODITEMS_CLASS).unwrap().1 = moditems_out;
+
+    let mut destination = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    for (name, (directory, bytes)) in &entries {
+        if *directory {
+            destination.add_directory(name, options)?;
+        } else {
+            destination.start_file(name, options)?;
+            destination.write_all(bytes)?;
+        }
+    }
+    let patched = destination.finish()?.into_inner();
+    let total_classes = entries.keys().filter(|n| n.ends_with(".class")).count();
+    Ok((
+        patched,
+        json!({
+            "class_entries_unchanged": total_classes.saturating_sub(1),
+            "modified_classes": [SOPH_MODITEMS_CLASS],
+            "mod_items_sha256_before": before_sha,
+            "mod_items_sha256_after": after_sha,
+            "bytecode_diff": [{
+                "class": SOPH_MODITEMS_CLASS,
+                "method": "lambda$registerCapabilities$2",
+                "prepend": "if (!Config.SERVER_SPEC.isLoaded()) return null;"
+            }],
+            "distribution": "LOCAL_NON_REDISTRIBUTABLE_ONLY",
+            "license_notice": "Sophisticated Backpacks declares GPL-3.0 (embedded LICENSE preserved). Local personal adaptation only."
+        }),
+    ))
+}
+
 pub fn build(id: &str, path: &Path, output: &Path, allow_local_adaptation: bool) -> Result<Value> {
     recipe(id)?;
     if id == EMI_ID {
@@ -557,6 +816,100 @@ pub fn build(id: &str, path: &Path, output: &Path, allow_local_adaptation: bool)
         }
         return Ok(json!({"artifact":destination,"verification":verified}));
     }
+    if id == SMOLDERING_ID {
+        ensure!(
+            allow_local_adaptation,
+            "{id} targets Graveyard (GPL-3.0-only); pass --allow-local-adaptation to emit a local non-redistributable artifact"
+        );
+        let (instance, report) = engine_input(path)?;
+        let provider = report["selected_providers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|p| p["id"] == GRAVEYARD_MOD)
+            .context("selected Graveyard provider unavailable")?;
+        let origins = provider["origins"]
+            .as_array()
+            .context("provider origin unavailable")?;
+        ensure!(origins.len() == 1, "ambiguous selected provider");
+        let original = PathBuf::from(origins[0].as_str().context("invalid provider origin")?)
+            .canonicalize()?;
+        ensure!(
+            original.starts_with(instance.mods.canonicalize()?),
+            "provider is outside mods directory"
+        );
+        let original_bytes = fs::read(&original)?;
+        let (patched, delta) = transform_graveyard_smoldering(&original_bytes, &instance.java)?;
+        let output = safe_output(output, &instance)?;
+        fs::create_dir_all(&output)?;
+        let destination = output.join(GRAVEYARD_PATCH_ID);
+        ensure!(!destination.exists(), "repair destination already exists");
+        let scratch = tempfile::tempdir_in(&output)?;
+        let manifest = json!({"schema":"mcpreflight-repair-artifact/v1","finding_id":id,
+            "patch_id":GRAVEYARD_PATCH_ID,
+            "source":original,"source_sha256":GRAVEYARD_SHA256,
+            "patched_sha256":digest(&patched),"patched_file":"patched.jar",
+            "delta":delta,"plan":explain(id)?});
+        fs::write(scratch.path().join("patched.jar"), patched)?;
+        fs::write(
+            scratch.path().join("manifest.json"),
+            serde_json::to_vec_pretty(&manifest)?,
+        )?;
+        let verified = verify(scratch.path())?;
+        let stage = scratch.keep();
+        if let Err(error) = fs::rename(&stage, &destination) {
+            fs::remove_dir_all(stage)?;
+            return Err(error.into());
+        }
+        return Ok(json!({"artifact":destination,"verification":verified}));
+    }
+    if id == SOPH_ID {
+        ensure!(
+            allow_local_adaptation,
+            "{id} targets Sophisticated Backpacks (GPL-3.0); pass --allow-local-adaptation to emit a local non-redistributable artifact"
+        );
+        let (instance, report) = engine_input(path)?;
+        let provider = report["selected_providers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|p| p["id"] == SOPH_MOD)
+            .context("selected Sophisticated Backpacks provider unavailable")?;
+        let origins = provider["origins"]
+            .as_array()
+            .context("provider origin unavailable")?;
+        ensure!(origins.len() == 1, "ambiguous selected provider");
+        let original = PathBuf::from(origins[0].as_str().context("invalid provider origin")?)
+            .canonicalize()?;
+        ensure!(
+            original.starts_with(instance.mods.canonicalize()?),
+            "provider is outside mods directory"
+        );
+        let original_bytes = fs::read(&original)?;
+        let (patched, delta) = transform_sophisticated_fluid(&original_bytes, &instance.java)?;
+        let output = safe_output(output, &instance)?;
+        fs::create_dir_all(&output)?;
+        let destination = output.join(SOPH_PATCH_ID);
+        ensure!(!destination.exists(), "repair destination already exists");
+        let scratch = tempfile::tempdir_in(&output)?;
+        let manifest = json!({"schema":"mcpreflight-repair-artifact/v1","finding_id":id,
+            "patch_id":SOPH_PATCH_ID,
+            "source":original,"source_sha256":SOPH_SHA256,
+            "patched_sha256":digest(&patched),"patched_file":"patched.jar",
+            "delta":delta,"plan":explain(id)?});
+        fs::write(scratch.path().join("patched.jar"), patched)?;
+        fs::write(
+            scratch.path().join("manifest.json"),
+            serde_json::to_vec_pretty(&manifest)?,
+        )?;
+        let verified = verify(scratch.path())?;
+        let stage = scratch.keep();
+        if let Err(error) = fs::rename(&stage, &destination) {
+            fs::remove_dir_all(stage)?;
+            return Err(error.into());
+        }
+        return Ok(json!({"artifact":destination,"verification":verified}));
+    }
     bail!("{id} is PLAN_ONLY: semantic and/or redistribution prerequisites are not met");
 }
 
@@ -567,6 +920,10 @@ pub fn verify(path: &Path) -> Result<Value> {
         path.join("reliable-gliders-emi-mitigation")
     } else if path.join(AERIAL_PATCH_ID).join("manifest.json").is_file() {
         path.join(AERIAL_PATCH_ID)
+    } else if path.join(GRAVEYARD_PATCH_ID).join("manifest.json").is_file() {
+        path.join(GRAVEYARD_PATCH_ID)
+    } else if path.join(SOPH_PATCH_ID).join("manifest.json").is_file() {
+        path.join(SOPH_PATCH_ID)
     } else {
         path.join("reliable-gliders-emi-mitigation")
     };
@@ -620,6 +977,52 @@ pub fn verify(path: &Path) -> Result<Value> {
             Ok(
                 json!({"state":"STATIC_INVOKER_PATCH_VERIFIED","finding_id":FINAL_ID,
                 "source_sha256":AERIAL_SHA256,"patched_sha256":digest(&actual),"delta":delta,
+                "runtime_verification":"pending isolated approval"}),
+            )
+        }
+        SMOLDERING_ID => {
+            ensure!(
+                manifest["source_sha256"] == GRAVEYARD_SHA256,
+                "unknown Graveyard source hash"
+            );
+            let java = find_java()?;
+            let (expected, delta) = transform_graveyard_smoldering(&fs::read(source)?, &java)?;
+            ensure!(
+                expected == actual
+                    && manifest["patched_sha256"] == digest(&actual)
+                    && manifest["delta"] == delta,
+                "artifact or manifest does not match the deterministic approved delta"
+            );
+            ensure!(
+                manifest["plan"] == explain(SMOLDERING_ID)?,
+                "repair plan differs"
+            );
+            Ok(
+                json!({"state":"STATIC_SMOLDERING_LIGHT_PATCH_VERIFIED","finding_id":SMOLDERING_ID,
+                "source_sha256":GRAVEYARD_SHA256,"patched_sha256":digest(&actual),"delta":delta,
+                "runtime_verification":"pending isolated approval"}),
+            )
+        }
+        SOPH_ID => {
+            ensure!(
+                manifest["source_sha256"] == SOPH_SHA256,
+                "unknown Sophisticated Backpacks source hash"
+            );
+            let java = find_java()?;
+            let (expected, delta) = transform_sophisticated_fluid(&fs::read(source)?, &java)?;
+            ensure!(
+                expected == actual
+                    && manifest["patched_sha256"] == digest(&actual)
+                    && manifest["delta"] == delta,
+                "artifact or manifest does not match the deterministic approved delta"
+            );
+            ensure!(
+                manifest["plan"] == explain(SOPH_ID)?,
+                "repair plan differs"
+            );
+            Ok(
+                json!({"state":"STATIC_FLUID_CONFIG_PATCH_VERIFIED","finding_id":SOPH_ID,
+                "source_sha256":SOPH_SHA256,"patched_sha256":digest(&actual),"delta":delta,
                 "runtime_verification":"pending isolated approval"}),
             )
         }
