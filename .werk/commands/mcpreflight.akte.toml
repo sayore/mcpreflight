@@ -1,0 +1,15 @@
+schema = "akte/v1"
+id = "command.mcpreflight"
+kind = "command"
+name = "Minecraft Static Preflight CLI"
+description = "Scans a Prism Fabric instance without launching mod code."
+version = "0.1.0"
+
+[owner]
+project = "mcpreflight"
+package = "mcpreflight"
+
+[[provides]]
+kind = "command"
+name = "mcpreflight"
+description = "Runs minecraft.modpack.preflight and reports verified, conditional and unknown observations."

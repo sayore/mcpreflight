@@ -1,0 +1,15 @@
+schema = "akte/v1"
+id = "project.mcpreflight"
+kind = "project"
+name = "Minecraft Static Preflight"
+description = "Read-only static Fabric modpack and JVM linkage preflight."
+version = "0.1.0"
+
+[owner]
+project = "mcpreflight"
+package = "mcpreflight"
+
+[[provides]]
+kind = "command"
+name = "mcpreflight"
+description = "Reports dependency and linkage observations with explicit coverage."

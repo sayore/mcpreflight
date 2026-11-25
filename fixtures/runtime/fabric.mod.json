@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "mcpreflight_runtime_fixture",
+  "version": "0.1.0",
+  "name": "mcpreflight Synthetic Runtime Fixture",
+  "description": "Reviewed offline synthetic test fixture for mcpreflight Phase 4 runtime validation.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "mcpreflight.fixture.McpreflightRuntimeFixture"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.3",
+    "fabric-api": "*"
+  }
+}

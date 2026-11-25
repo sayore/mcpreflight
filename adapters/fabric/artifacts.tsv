@@ -1,0 +1,6 @@
+d0c5a082e07410aaff9de7ab196aa6b4236002870f9ba3ad5c1260fcce5110ad https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar
+ed825d10ab1399c8c0cb669e688cf0c8c82629b4c8399b58352b68e92ca10fcb https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.10.1/asm-9.10.1.jar
+3dfb0d5b6a106cd40b5b250e39935fbf2f927f4477546a5369a3ac609cf0506b https://repo.maven.apache.org/maven2/org/ow2/asm/asm-tree/9.10.1/asm-tree-9.10.1.jar
+6d0abefb7cbf972ea16edb37ec14835372505063a45f976ab7ea889ed9497895 https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.10.1/asm-commons-9.10.1.jar
+dede75a21306b65974ecd8f87114ff6970f09fb794157a4ca09ab25c888c2bfc https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.10.1/asm-analysis-9.10.1.jar
+2cbd119bf1961c28788310963dc80ba65f58cdeec1dd139c8bdb1240faa2c36f https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.14.0/gson-2.14.0.jar

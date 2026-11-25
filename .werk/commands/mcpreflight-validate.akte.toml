@@ -1,0 +1,15 @@
+schema = "akte/v1"
+id = "command.mcpreflight.validate"
+kind = "command"
+name = "Isolated Minecraft runtime validation"
+description = "Runs an explicitly authorized read-only-source validation in a Linux Bubblewrap sandbox."
+version = "0.1.0"
+
+[owner]
+project = "mcpreflight"
+package = "mcpreflight-validation"
+
+[[provides]]
+kind = "command"
+name = "mcpreflight validate"
+description = "Runs minecraft.modpack.runtime-validate and retains static, dynamic, and integrity evidence."

@@ -1,0 +1,15 @@
+/target/
+/.components/
+/.serena/
+/patches/
+**/__pycache__/
+*.pyc
+*.jar
+*.class
+*.log
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.jks

@@ -1,0 +1,15 @@
+[package]
+name = "mcpreflight-repair"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+mcpreflight-instance = { path = "../instance" }
+mcpreflight-orchestration = { path = "../orchestration" }

@@ -1,0 +1,16 @@
+[package]
+name = "mcpreflight"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+flate2.workspace = true
+serde_json.workspace = true
+mcpreflight-orchestration = { path = "../orchestration" }
+mcpreflight-reporting = { path = "../reporting" }
+mcpreflight-repair = { path = "../repair" }
+mcpreflight-validation = { path = "../validation" }

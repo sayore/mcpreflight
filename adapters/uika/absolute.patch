@@ -1,0 +1,42 @@
+--- a/net/exoego/uika/cli/Scan.java
++++ b/net/exoego/uika/cli/Scan.java
+@@ -313,7 +313,7 @@
+     static Result scanTargetPaths(
+             List<String> paths, ApiIndex oldIndex, MemberProbe probe, boolean collectEdges, Ahead ahead, Shared shared) {
+         Result result = new Result(collectEdges);
+-        NameSet oldNames = oldIndex.classNameSet();
++        NameSet oldNames = oldIndex == null ? null : oldIndex.classNameSet();
+         boolean useAhead = ahead != null && ahead.paths.equals(paths) && ahead.collectEdges == collectEdges;
+         Input.onPool(() -> {
+             Dedup dedup = new Dedup();
+--- a/net/exoego/uika/cli/Extract.java
++++ b/net/exoego/uika/cli/Extract.java
+@@ -497,7 +497,7 @@
+             throws ClassParser.FormatException {
+         // The first eight bytes are ASCII in every real name, and ASCII is the same in
+         // Modified UTF-8 and UTF-8, so the raw prefix is what a member's prefix was built from.
+-        if (!oldNames.mayContain(b, off, len) && ModifiedUtf8.isAscii(b, off, Math.min(len, 8))) {
++        if (oldNames != null && !oldNames.mayContain(b, off, len) && ModifiedUtf8.isAscii(b, off, Math.min(len, 8))) {
+             return Intern.NONE;
+         }
+         if (!ModifiedUtf8.isAscii(b, off, len) && !ModifiedUtf8.isValidUtf8(b, off, len)) {
+@@ -505,7 +505,7 @@
+             off = 0;
+             len = b.length;
+         }
+-        return oldNames.find(b, off, len, Intern.hash(b, off, len));
++        return oldNames == null ? Intern.intern(scratch, b, off, len) : oldNames.find(b, off, len, Intern.hash(b, off, len));
+     }
+ 
+     /**
+--- a/net/exoego/uika/cli/Verdicts.java
++++ b/net/exoego/uika/cli/Verdicts.java
+@@ -47,7 +47,7 @@
+         }
+ 
+         void record(int source, int sourceClass, SymbolRef reference, String verdict, String reason) {
+-            if (out == null) {
++            if (out == null || (Boolean.getBoolean("mcpreflight.unknown-only") && !verdict.equals("unknown"))) {
+                 return;
+             }
+             line.setLength(0);
