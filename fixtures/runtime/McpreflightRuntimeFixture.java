@@ -16,16 +16,20 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.clock.WorldClock;
 import net.minecraft.world.clock.WorldClocks;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
@@ -40,8 +44,21 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
     private static final String RESULT_FILE = "mcpreflight-fixture-result.json";
     private final Map<String, String> results = new LinkedHashMap<>();
     private final AtomicBoolean worldLaunched = new AtomicBoolean(false);
-    private final AtomicBoolean serverChecked = new AtomicBoolean(false);
     private final AtomicInteger serverTicks = new AtomicInteger(0);
+
+    // Multi-tick state for ThreadedLevelLightEngine settlement.
+    private int stage = 0;
+    private int nextStageTick = 5;
+    private Mob shadowTroll;
+    private Mob graveyardMob;
+    private Method invokerBridge;
+    private Method gySunBurn;
+    private Holder<WorldClock> overworldClock;
+    private boolean trollSunTrue;
+    private boolean trollTriggeredDisappear;
+    private boolean trollShadeAllFalse;
+    private boolean gySunTrue;
+    private boolean gyShadeAllFalse;
 
     @Override
     public void onInitializeClient() {
@@ -57,18 +74,25 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
 
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             int tick = serverTicks.incrementAndGet();
-            if (tick < 5 || !serverChecked.compareAndSet(false, true)) {
+            if (stage >= 3 || tick < nextStageTick) {
                 return;
             }
-            log("Running synthetic world checks on server tick " + tick);
+            if (stage == 0 && server.getPlayerList().getPlayers().isEmpty() && tick < 200) {
+                return;
+            }
             try {
-                runServerWorldChecks(server);
+                if (stage == 0) {
+                    runStage0DaylightAndPlaceRoofs(server, tick);
+                } else if (stage == 1) {
+                    runStage1ShadeAndSwitchToNight(server, tick);
+                } else if (stage == 2) {
+                    runStage2NightAndGlidersAndFinish(server, tick);
+                }
             } catch (Throwable t) {
-                log("Server world checks threw: " + t);
+                log("Server stage " + stage + " threw: " + t);
                 t.printStackTrace(System.out);
-            } finally {
+                stage = 3;
                 writeResults();
-                log("Requesting clean client shutdown");
                 Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
             }
         });
@@ -165,7 +189,7 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
             log("Launching synthetic flat singleplayer world");
             LevelSettings settings = new LevelSettings(
                     "mcpreflight-synthetic",
-                    GameType.CREATIVE,
+                    GameType.SURVIVAL,
                     LevelSettings.DifficultySettings.DEFAULT,
                     true,
                     WorldDataConfiguration.DEFAULT);
@@ -184,164 +208,172 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
         }
     }
 
-    private void runServerWorldChecks(MinecraftServer server) {
+    private void clearColumn(ServerLevel level, int cx, int cz) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                level.setBlockAndUpdate(new BlockPos(cx + dx, 64, cz + dz), Blocks.STONE.defaultBlockState());
+                for (int y = 65; y <= 85; y++) {
+                    level.setBlockAndUpdate(new BlockPos(cx + dx, y, cz + dz), Blocks.AIR.defaultBlockState());
+                }
+            }
+        }
+    }
+
+    private void setRoof(ServerLevel level, int cx, int cz, boolean solid) {
+        var state = solid ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                level.setBlockAndUpdate(new BlockPos(cx + dx, 69, cz + dz), state);
+            }
+        }
+    }
+
+    private void runStage0DaylightAndPlaceRoofs(MinecraftServer server, int tick) throws Exception {
+        log("Stage 0 (daylight) on server tick " + tick);
         ServerLevel overworld = server.overworld();
         overworld.getWeatherData().setRaining(false);
         overworld.getWeatherData().setThundering(false);
         overworld.getWeatherData().setClearWeatherTime(12000);
-
         var clockRegistry = server.registryAccess().lookupOrThrow(Registries.WORLD_CLOCK);
-        var overworldClock = clockRegistry.getOrThrow(WorldClocks.OVERWORLD);
+        overworldClock = clockRegistry.getOrThrow(WorldClocks.OVERWORLD);
+        overworld.clockManager().setTotalTicks(overworldClock, 6000L);
 
-        checkShadowTrollDayNightShade(overworld, overworldClock);
-        checkGraveyardHostileDayNightShade(overworld, overworldClock);
-        checkReliableGlidersCrafting(server);
-        checkReliableGlidersGliding(server);
-    }
-
-    private void clearColumn(ServerLevel level, int x, int z) {
-        level.setBlockAndUpdate(new BlockPos(x, 64, z), Blocks.STONE.defaultBlockState());
-        for (int y = 65; y <= 85; y++) {
-            level.setBlockAndUpdate(new BlockPos(x, y, z), Blocks.AIR.defaultBlockState());
-        }
-    }
-
-    private void checkShadowTrollDayNightShade(
-            ServerLevel overworld, net.minecraft.core.Holder<net.minecraft.world.clock.WorldClock> overworldClock) {
-        if (!FabricLoader.getInstance().isModLoaded("aerialhell")) {
-            record("aerialhell.shadow_troll.day_night_shade", "SKIP", "aerialhell not loaded");
-            return;
-        }
-        try {
+        if (FabricLoader.getInstance().isModLoaded("aerialhell")) {
             Optional<EntityType<?>> optType = BuiltInRegistries.ENTITY_TYPE.getOptional(
                     Identifier.parse("aerialhell:shadow_troll"));
-            if (optType.isEmpty()) {
-                record("aerialhell.shadow_troll.day_night_shade", "FAIL", "entity type missing");
-                return;
-            }
-            clearColumn(overworld, 0, 0);
-            Entity entity = optType.get().create(overworld, EntitySpawnReason.COMMAND);
-            if (!(entity instanceof Mob mob)) {
-                record("aerialhell.shadow_troll.day_night_shade", "FAIL", "created entity is not Mob: " + entity);
-                return;
-            }
-            mob.setPos(0.5, 65.0, 0.5);
-            Method bridge = Mob.class.getMethod("mcpreflight$invokeVanillaSunBurnTick");
-            Method aiStep = mob.getClass().getMethod("aiStep");
-            Method isDisappearing = mob.getClass().getMethod("isDisappearing");
-
-            // 1. Daytime + open sky: bridge must return true and aiStep must trigger disappearing.
-            overworld.clockManager().setTotalTicks(overworldClock, 6000L);
-            boolean sunTrue = false;
-            for (int i = 0; i < 300; i++) {
-                if (Boolean.TRUE.equals(bridge.invoke(mob))) {
-                    sunTrue = true;
-                    break;
+            if (optType.isPresent()) {
+                clearColumn(overworld, 0, 0);
+                Entity entity = optType.get().create(overworld, EntitySpawnReason.COMMAND);
+                if (entity instanceof Mob mob) {
+                    shadowTroll = mob;
+                    shadowTroll.setPos(0.5, 65.0, 0.5);
+                    invokerBridge = Mob.class.getMethod("mcpreflight$invokeVanillaSunBurnTick");
+                    Method aiStep = shadowTroll.getClass().getMethod("aiStep");
+                    Method isDisappearing = shadowTroll.getClass().getMethod("isDisappearing");
+                    for (int i = 0; i < 300; i++) {
+                        if (Boolean.TRUE.equals(invokerBridge.invoke(shadowTroll))) {
+                            trollSunTrue = true;
+                            break;
+                        }
+                    }
+                    for (int i = 0; i < 300; i++) {
+                        aiStep.invoke(shadowTroll);
+                        if (Boolean.TRUE.equals(isDisappearing.invoke(shadowTroll))) {
+                            trollTriggeredDisappear = true;
+                            break;
+                        }
+                    }
+                    setRoof(overworld, 0, 0, true);
                 }
             }
-            boolean triggeredDisappear = false;
-            for (int i = 0; i < 300; i++) {
-                aiStep.invoke(mob);
-                if (Boolean.TRUE.equals(isDisappearing.invoke(mob))) {
-                    triggeredDisappear = true;
-                    break;
-                }
-            }
-
-            // 2. Daytime + shade (stone roof directly above): must never trigger sunburn tick.
-            overworld.setBlockAndUpdate(new BlockPos(0, 69, 0), Blocks.STONE.defaultBlockState());
-            boolean shadeAllFalse = true;
-            for (int i = 0; i < 150; i++) {
-                if (Boolean.TRUE.equals(bridge.invoke(mob))) {
-                    shadeAllFalse = false;
-                    break;
-                }
-            }
-
-            // 3. Nighttime + open sky: must never trigger sunburn tick.
-            overworld.setBlockAndUpdate(new BlockPos(0, 69, 0), Blocks.AIR.defaultBlockState());
-            overworld.clockManager().setTotalTicks(overworldClock, 18000L);
-            boolean nightAllFalse = true;
-            for (int i = 0; i < 150; i++) {
-                if (Boolean.TRUE.equals(bridge.invoke(mob))) {
-                    nightAllFalse = false;
-                    break;
-                }
-            }
-
-            boolean ok = sunTrue && triggeredDisappear && shadeAllFalse && nightAllFalse;
-            record("aerialhell.shadow_troll.day_night_shade", ok ? "PASS" : "FAIL",
-                    "sunTrue=" + sunTrue + " triggeredDisappear=" + triggeredDisappear
-                            + " shadeAllFalse=" + shadeAllFalse + " nightAllFalse=" + nightAllFalse);
-        } catch (Throwable t) {
-            record("aerialhell.shadow_troll.day_night_shade", "FAIL", t.toString());
         }
-    }
 
-    private void checkGraveyardHostileDayNightShade(
-            ServerLevel overworld, net.minecraft.core.Holder<net.minecraft.world.clock.WorldClock> overworldClock) {
-        if (!FabricLoader.getInstance().isModLoaded("graveyard")) {
-            record("graveyard.hostile_entity.day_night_shade", "SKIP", "graveyard not loaded");
-            return;
-        }
-        try {
+        if (FabricLoader.getInstance().isModLoaded("graveyard")) {
             Optional<EntityType<?>> optType = BuiltInRegistries.ENTITY_TYPE.getOptional(
                     Identifier.parse("graveyard:ghoul"));
             if (optType.isEmpty()) {
                 optType = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse("graveyard:revenant"));
             }
-            if (optType.isEmpty()) {
-                record("graveyard.hostile_entity.day_night_shade", "FAIL", "graveyard hostile entity type missing");
-                return;
-            }
-            clearColumn(overworld, 10, 0);
-            Entity entity = optType.get().create(overworld, EntitySpawnReason.COMMAND);
-            if (!(entity instanceof Mob mob)) {
-                record("graveyard.hostile_entity.day_night_shade", "FAIL", "created entity is not Mob: " + entity);
-                return;
-            }
-            mob.setPos(10.5, 65.0, 0.5);
-            Class<?> gyBase = Class.forName("com.lion.graveyard.entities.HostileGraveyardEntity");
-            Method gySunBurn = gyBase.getDeclaredMethod("isSunBurnTick");
-            gySunBurn.setAccessible(true);
-
-            // 1. Daytime + open sky
-            overworld.clockManager().setTotalTicks(overworldClock, 6000L);
-            boolean sunTrue = false;
-            for (int i = 0; i < 300; i++) {
-                if (Boolean.TRUE.equals(gySunBurn.invoke(mob))) {
-                    sunTrue = true;
-                    break;
+            if (optType.isPresent()) {
+                clearColumn(overworld, 10, 0);
+                Entity entity = optType.get().create(overworld, EntitySpawnReason.COMMAND);
+                if (entity instanceof Mob mob) {
+                    graveyardMob = mob;
+                    graveyardMob.setPos(10.5, 65.0, 0.5);
+                    Class<?> gyBase = Class.forName("com.lion.graveyard.entities.HostileGraveyardEntity");
+                    gySunBurn = gyBase.getDeclaredMethod("isSunBurnTick");
+                    gySunBurn.setAccessible(true);
+                    for (int i = 0; i < 300; i++) {
+                        if (Boolean.TRUE.equals(gySunBurn.invoke(graveyardMob))) {
+                            gySunTrue = true;
+                            break;
+                        }
+                    }
+                    setRoof(overworld, 10, 0, true);
                 }
             }
+        }
 
-            // 2. Daytime + shade
-            overworld.setBlockAndUpdate(new BlockPos(10, 69, 0), Blocks.STONE.defaultBlockState());
-            boolean shadeAllFalse = true;
+        stage = 1;
+        nextStageTick = tick + 6;
+    }
+
+    private void runStage1ShadeAndSwitchToNight(MinecraftServer server, int tick) throws Exception {
+        log("Stage 1 (shade) on server tick " + tick);
+        ServerLevel overworld = server.overworld();
+
+        if (shadowTroll != null && invokerBridge != null) {
+            trollShadeAllFalse = true;
             for (int i = 0; i < 150; i++) {
-                if (Boolean.TRUE.equals(gySunBurn.invoke(mob))) {
-                    shadeAllFalse = false;
+                if (Boolean.TRUE.equals(invokerBridge.invoke(shadowTroll))) {
+                    trollShadeAllFalse = false;
                     break;
                 }
             }
+            setRoof(overworld, 0, 0, false);
+        }
 
-            // 3. Nighttime + open sky
-            overworld.setBlockAndUpdate(new BlockPos(10, 69, 0), Blocks.AIR.defaultBlockState());
-            overworld.clockManager().setTotalTicks(overworldClock, 18000L);
+        if (graveyardMob != null && gySunBurn != null) {
+            gyShadeAllFalse = true;
+            for (int i = 0; i < 150; i++) {
+                if (Boolean.TRUE.equals(gySunBurn.invoke(graveyardMob))) {
+                    gyShadeAllFalse = false;
+                    break;
+                }
+            }
+            setRoof(overworld, 10, 0, false);
+        }
+
+        overworld.clockManager().setTotalTicks(overworldClock, 18000L);
+        stage = 2;
+        nextStageTick = tick + 6;
+    }
+
+    private void runStage2NightAndGlidersAndFinish(MinecraftServer server, int tick) throws Exception {
+        log("Stage 2 (night + gliders) on server tick " + tick);
+
+        if (!FabricLoader.getInstance().isModLoaded("aerialhell")) {
+            record("aerialhell.shadow_troll.day_night_shade", "SKIP", "aerialhell not loaded");
+        } else if (shadowTroll == null || invokerBridge == null) {
+            record("aerialhell.shadow_troll.day_night_shade", "FAIL", "shadow troll not created");
+        } else {
             boolean nightAllFalse = true;
             for (int i = 0; i < 150; i++) {
-                if (Boolean.TRUE.equals(gySunBurn.invoke(mob))) {
+                if (Boolean.TRUE.equals(invokerBridge.invoke(shadowTroll))) {
                     nightAllFalse = false;
                     break;
                 }
             }
-
-            boolean ok = sunTrue && shadeAllFalse && nightAllFalse;
-            record("graveyard.hostile_entity.day_night_shade", ok ? "PASS" : "FAIL",
-                    "sunTrue=" + sunTrue + " shadeAllFalse=" + shadeAllFalse + " nightAllFalse=" + nightAllFalse);
-        } catch (Throwable t) {
-            record("graveyard.hostile_entity.day_night_shade", "FAIL", t.toString());
+            boolean ok = trollSunTrue && trollTriggeredDisappear && trollShadeAllFalse && nightAllFalse;
+            record("aerialhell.shadow_troll.day_night_shade", ok ? "PASS" : "FAIL",
+                    "sunTrue=" + trollSunTrue + " triggeredDisappear=" + trollTriggeredDisappear
+                            + " shadeAllFalse=" + trollShadeAllFalse + " nightAllFalse=" + nightAllFalse);
         }
+
+        if (!FabricLoader.getInstance().isModLoaded("graveyard")) {
+            record("graveyard.hostile_entity.day_night_shade", "SKIP", "graveyard not loaded");
+        } else if (graveyardMob == null || gySunBurn == null) {
+            record("graveyard.hostile_entity.day_night_shade", "FAIL", "graveyard mob not created");
+        } else {
+            boolean nightAllFalse = true;
+            for (int i = 0; i < 150; i++) {
+                if (Boolean.TRUE.equals(gySunBurn.invoke(graveyardMob))) {
+                    nightAllFalse = false;
+                    break;
+                }
+            }
+            boolean ok = gySunTrue && gyShadeAllFalse && nightAllFalse;
+            record("graveyard.hostile_entity.day_night_shade", ok ? "PASS" : "FAIL",
+                    "sunTrue=" + gySunTrue + " shadeAllFalse=" + gyShadeAllFalse + " nightAllFalse=" + nightAllFalse);
+        }
+
+        checkReliableGlidersCrafting(server);
+        checkReliableGlidersGliding(server);
+
+        stage = 3;
+        writeResults();
+        log("Requesting clean client shutdown");
+        Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());
     }
 
     private void checkReliableGlidersCrafting(MinecraftServer server) {
@@ -377,14 +409,32 @@ public final class McpreflightRuntimeFixture implements ClientModInitializer {
             Optional<Item> optItem = BuiltInRegistries.ITEM.getOptional(Identifier.parse("reliable_gliders:glider"));
             boolean itemPresent = optItem.isPresent();
             ItemStack stack = itemPresent ? new ItemStack(optItem.get()) : ItemStack.EMPTY;
-            Class<?> accessClass = Class.forName("com.evandev.reliable_gliders.api.GliderStateAccess");
             Class<?> stateClass = Class.forName("com.evandev.reliable_gliders.api.GlidingState");
-            boolean playerImplements = accessClass.isAssignableFrom(net.minecraft.world.entity.player.Player.class);
-            boolean hasEnumConstants = stateClass.isEnum() && stateClass.getEnumConstants().length > 0;
-            boolean ok = itemPresent && !stack.isEmpty() && playerImplements && hasEnumConstants;
+            Method receiveClientState = stateClass.getMethod("receiveClientState", Player.class, boolean.class);
+            Method wasGliding = stateClass.getMethod("wasGliding", Player.class);
+            Method isGliding = stateClass.getMethod("isGliding", Player.class);
+            Method getGliderStack = stateClass.getMethod("getGliderStack", Player.class);
+            var players = server.getPlayerList().getPlayers();
+            if (players.isEmpty()) {
+                record("reliable_gliders.gliding", "FAIL", "no player connected in synthetic world");
+                return;
+            }
+            var player = players.getFirst();
+            player.setPos(player.getX(), 100.0, player.getZ());
+            player.setOnGround(false);
+            player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+            ItemStack found = (ItemStack) getGliderStack.invoke(null, player);
+            receiveClientState.invoke(null, player, true);
+            boolean wasOn = Boolean.TRUE.equals(wasGliding.invoke(null, player));
+            boolean isOn = Boolean.TRUE.equals(isGliding.invoke(null, player));
+            player.setOnGround(true);
+            receiveClientState.invoke(null, player, false);
+            boolean isOff = Boolean.FALSE.equals(isGliding.invoke(null, player))
+                    && Boolean.FALSE.equals(wasGliding.invoke(null, player));
+            boolean ok = itemPresent && !stack.isEmpty() && !found.isEmpty() && wasOn && isOn && isOff;
             record("reliable_gliders.gliding", ok ? "PASS" : "FAIL",
-                    "itemPresent=" + itemPresent + " playerImplements=" + playerImplements
-                            + " states=" + (hasEnumConstants ? stateClass.getEnumConstants().length : 0));
+                    "itemPresent=" + itemPresent + " foundGlider=" + !found.isEmpty()
+                            + " wasOn=" + wasOn + " isOn=" + isOn + " isOff=" + isOff);
         } catch (Throwable t) {
             record("reliable_gliders.gliding", "FAIL", t.toString());
         }

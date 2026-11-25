@@ -6,6 +6,9 @@ export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
 export __GLX_VENDOR_LIBRARY_NAME=mesa
 export GALLIUM_DRIVER=llvmpipe
 export LIBGL_ALWAYS_SOFTWARE=1
+export XDG_RUNTIME_DIR=/run
+export SDL_VIDEO_DRIVER=x11
+export SDL_VIDEO_FORCE_EGL=1
 /usr/bin/Xvfb :91 -screen 0 1280x720x24 -nolisten tcp -noreset > /stage/xvfb.log 2>&1 &
 display=$!
 trap 'kill "$display" 2>/dev/null || true' EXIT HUP INT TERM

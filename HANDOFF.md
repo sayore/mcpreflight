@@ -1,47 +1,28 @@
 # mcpreflight — Handoff & Recovery Status
 
-Zuletzt aktualisiert: 2026-11-25 (nach unabhängigem Engineering Review von 0.1.0)
+Zuletzt aktualisiert: 2026-11-25 (nach autorisierter Phase-4-Runtime-Qualifikation)
 
 ## 1. Aktueller Implementierungsstand
 
-- **Repository**: `/home/ameliek/repos/mcpreflight` (noch ohne Git-Commits)
-- **Installierte CLI**: `~/.local/bin/mcpreflight` -> `/home/ameliek/repos/mcpreflight/target/release/mcpreflight` (frisch gebaut via `./install.sh`)
-- **Komponenten (`mcpreflight doctor`)**:
-  - InterMed `7d90f2e557a2eb6fe954fad51d8454da913c5252`
-  - Fabric Loader `0.20.1`
-  - Uika `96742806d7d9855e8281422be7b5d85ff3d4e7d9`
-  - `.components/repair/AerialHellInvokerPatch.class` (nun ebenfalls durch `Components::locate()`/`doctor` geprüft)
-- **Im Engineering Review behobene Defekte**:
-  1. **TOCTOU eliminiert (`crates/validation/src/lib.rs::patch_copy`)**: `manifest.json` und `patched.jar` werden vor `mcpreflight_repair::verify()` in ein privates `0700`-Run-Verzeichnis (`root/patch-{index}/`) kopiert und erst dort verifiziert.
-  2. **Symbolisches Regressions-Gate korrigiert (`crates/validation/src/lib.rs`)**: `symbolic_evidence()` filtert nur `mcpreflight_runtime_fixture`, sodass `new == 0` auch bei gesetztem `--fixture` für alle Patches erzwungen wird.
-  3. **Reale Sandbox-Durchsetzung erweitert (`crates/validation/src/sandbox.rs`)**: `probe()` prüft nun real, dass `/usr/bin/unshare -U true` im Kernel fehlschlägt (`userns_disabled: true`), IPv6 keine externen Routen hat, sensitive Env-Vars gelöscht sind und privates `Xvfb` + Mesa `llvmpipe` (`Accelerated: no`) läuft.
-  4. **Signal-Weiterleitung & Prozessbereinigung (`crates/validation/src/launch.sh`)**: Explizites `kill "$child" "$display"` bei `HUP`/`INT`/`TERM` mit Erhalt des Child-Exit-Codes.
-  5. **Komponentenprüfung & Doku (`crates/orchestration/src/lib.rs`, `README.md`, `RUNTIME_VALIDATION.md`)**: `doctor` prüft `AerialHellInvokerPatch.class`; Doku an `--allow-local-adaptation`, mehrfaches `--patch` und `--timeout-seconds` angepasst.
-- **Release-Readiness-Bewertung**: Siehe `RELEASE_READINESS.md` (**NO-GO für finales 0.1.0-Release**, **CONDITIONAL GO für 0.1.0-rc1 CLI**).
+- **Repository**: `/home/ameliek/repos/mcpreflight` (Git-Tag `v0.1.0-rc1` auf `main`; verbleibt auf RC-Stand wegen offenem CCTestgrounds-Blocker BL-3).
+- **Installierte CLI**: `~/.local/bin/mcpreflight` -> `/home/ameliek/repos/mcpreflight/target/release/mcpreflight`
+- **Dynamische Phase-4-Qualifikation (freigegeben & ausgeführt)**:
+  - **Sandbox + SDL3 X11 EGL (`launch.sh`)**: `SDL_VIDEO_DRIVER=x11`, `SDL_VIDEO_FORCE_EGL=1`, `XDG_RUNTIME_DIR=/run` ermöglicht vollständigen Minecraft-26.3-Start unter privatem `Xvfb` + Mesa `llvmpipe` ohne GPU/Host-Display.
+  - **Aerial Hell × Graveyard (`aerialhell-graveyard-invoker`)**: **DYNAMISCH QUALIFIZIERT** (`run-aAAO48` Reproduktion; `run-7Em665`: `Mob.class` `vanilla_is_private: true` + `invoker_present: true`, `0` JVM-Fehler unter `-Xverify:all`, 4/4 Fixture-Fälle `PASS`).
+  - **Reliable Gliders (`reliable-gliders-emi-mitigation`)**: **DYNAMISCH QUALIFIZIERT ALS MITIGATION** (`run-7Em665`: Crafting & Gliding `PASS`; EMI nicht in CCTestgrounds installiert, JEI im Einsatz).
+  - **StrawberryLib / DataSync**: Bleibt strikt **`PLAN_ONLY`**.
+  - **Vollständiges CCTestgrounds (143 Mods, `run-l8jG9t`)**: Aerial Hell × Graveyard bestand ohne Linkage-Fehler; neuer Runtime-Blocker **PFM 1.5.1 × Graveyard 4.0.0** (`SmolderingWood.light` → `IllegalArgumentException`) entdeckt und in `run-G7AsAd` isoliert reproduziert.
+  - **Crash-Klassifikation (`crates/validation/src/lib.rs`)**: Erfasst Entrypoint-/Runtime-Crashes nun explizit als `RUNTIME_CRASH_OBSERVED` (Exit 1) inkl. neuem Unit-Test.
 
-## 2. Offene Aufgaben / Release-Blocker
+## 2. Offener Release-Blocker (BL-3)
 
-1. **BL-1**: Explizite Runtime-Freigabe (`--approve-runtime`) für die isolierten Bubblewrap-Sandbox-Läufe (Minimal-Instanz + vollständiges CCTestgrounds mit beiden Patches + `mcpreflight-runtime-fixture.jar`) einholen und ausführen, danach konsolidierten `PHASE4_REPORT.md` erstellen.
-2. **BL-2**: Initialen Git-Commit / Release-Tag (`v0.1.0-rc1` / `v0.1.0`) erstellen.
+- **PFM 1.5.1 (`LGPL-3.0-only`) × Graveyard 4.0.0+mc26.3 (`GPL-3.0-only`)**: `HerringbonePlankBlock` kopiert `BlockBehaviour.Properties` von `SmolderingWood`, dessen `light()`-Lambda `state.getValue(SMOLDERING)` ohne `hasProperty`-Prüfung aufruft.
+- **Nächster konkreter Arbeitsschritt**: Upstream-Fix für Graveyard (`SmolderingWood.light` mit `getOptionalValue`) oder PFM beschaffen/prüfen, anschließend vollständiges CCTestgrounds erneut in der Bubblewrap-Sandbox validieren und bei Erfolg `v0.1.0` lokal taggen.
 
-## 3. Letzte erfolgreiche Tests
+## 3. Artefaktpfade
 
-- `./install.sh` + `mcpreflight doctor`: **PASS**
-- `cargo test --locked --offline`: **PASS** (2/2 Tests)
-- `javap -v -p -c` auf `MobSunBurnInvoker.class` und gepatchter `ShadowTrollEntity.class`: **PASS** (Major 69, korrekte Annotation-Retentions, gültige `StackMapTable` `offset_delta = 67`)
-- `python3 tests/acceptance.py /run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft`: **PASS**
-- `python3 tests/repair_acceptance.py /run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft <tmp>`: **PASS** (`3023` Produktionsdateien unverändert)
-- `python3 tests/validation_acceptance.py /run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft /run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/patches <tmp>`: **PASS** (`3023` Produktionsdateien unverändert)
-
-## 4. Artefaktpfade
-
-- Release-Readiness-Bericht: `/home/ameliek/repos/mcpreflight/RELEASE_READINESS.md`
-- Zielinstanz (read-only, unverändert): `/run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft`
-- Phase-4-Artefakte: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/`
-  - `patches/aerialhell-graveyard-invoker/` (`patched_sha256`: `f7b5cdb04188c35820328a312a982532ff5baae54da3afefc97380e2b85b07dd`)
-  - `patches/reliable-gliders-emi-mitigation/` (`patched_sha256`: `a4b7dd7a7d7df43111d054c0437fb2aca48b4c684d2e1991dafc0227299bc864`)
-  - `mcpreflight-runtime-fixture.jar` (`0740aea0d54735917d4c2165d36a0e74551d4c78606abbcbe1748d62cc3c909e`)
-
-## 5. Nächster konkreter Arbeitsschritt
-
-Auf explizite Runtime-Freigabe für die beiden isolierten Sandbox-Minecraft-Läufe (BL-1) warten und nach erfolgreichem Abschluss `PHASE4_REPORT.md` sowie den Release-Commit/Tag (BL-2) erstellen.
+- Berichte & Doku im Repo: `PHASE4_REPORT.md`, `RELEASE_READINESS.md`, `CHANGELOG.md`, `INSTALL_AND_ROLLBACK.md`, `THIRD_PARTY_NOTICES.md`, `RUNTIME_VALIDATION.md`, `README.md`.
+- Maschinenlesbares Manifest: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/PHASE4_VALIDATION_MANIFEST.json`
+- Qualifizierte lokale Patch-Artefakte: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/patches/`
+- Synthetisches Runtime-Fixture: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/mcpreflight-runtime-fixture.jar` (`26d2de03c6c0e3f5d314cb99f7453cdbac64c87455bc18a2e483759cf87b82be`)
+- Persistierte Sandbox-Run-Reports: `~/.local/state/mcpreflight/validation/{run-aAAO48,run-7Em665,run-l8jG9t,run-G7AsAd}/report.json`

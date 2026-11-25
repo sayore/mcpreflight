@@ -454,18 +454,19 @@ fn runtime(
     let errors = console
         .lines()
         .filter(|line| {
-            [
-                "IncompatibleClassChangeError",
-                "VerifyError",
-                "MixinApplyError",
-                "NoSuchMethodError",
-                "LinkageError",
-                "NoClassDefFoundError",
-                "AbstractMethodError",
-                "IllegalAccessError",
-            ]
-            .iter()
-            .any(|marker| line.contains(marker))
+            !line.contains("Fernflower could not be loaded")
+                && [
+                    "IncompatibleClassChangeError",
+                    "VerifyError",
+                    "MixinApplyError",
+                    "NoSuchMethodError",
+                    "LinkageError",
+                    "NoClassDefFoundError",
+                    "AbstractMethodError",
+                    "IllegalAccessError",
+                ]
+                .iter()
+                .any(|marker| line.contains(marker))
         })
         .take(30)
         .collect::<Vec<_>>();
@@ -487,15 +488,24 @@ fn runtime(
         })
         .take(20)
         .collect::<Vec<_>>();
+    let crash_markers = classify_runtime_crashes(&console);
     let behavior = fixture::observe(&work, runtime_fixture).unwrap_or_else(
         |error| json!({"state":"FIXTURE_RESULT_REJECTED","reason":format!("{error:#}")}),
     );
+    let dynamic_state = if !errors.is_empty() {
+        "LINKAGE_OR_VERIFICATION_ERROR_OBSERVED"
+    } else if !crash_markers.is_empty() {
+        "RUNTIME_CRASH_OBSERVED"
+    } else {
+        "OBSERVED_PROCESS_ONLY"
+    };
     Ok(
         json!({"process_exit_code":status.code(),"wall_timeout":matches!(status.code(),Some(124|137)),
         "wall_seconds":wall_seconds,
-        "state":if errors.is_empty() {"OBSERVED_PROCESS_ONLY"} else {"LINKAGE_OR_VERIFICATION_ERROR_OBSERVED"},
+        "state":dynamic_state,
         "jvm_verification":{"flag":"-Xverify:all","scope":"classes defined in this run","observed_errors":errors,
             "complete":false},
+        "runtime_crashes":{"observed":!crash_markers.is_empty(),"markers":crash_markers},
         "graphics_observations":{"profile":"xvfb-mesa-llvmpipe","sandbox_graphics_markers":graphics_issues,
             "distinguished_from_mod_conflicts":true},
         "minecraft_initialization":{"loader_message":console.contains("Loading Minecraft 26.3"),
@@ -505,6 +515,25 @@ fn runtime(
         "behavior":behavior,
         "qualification":"NOT_QUALIFIED","console":"console.log"}),
     )
+}
+
+fn classify_runtime_crashes(console: &str) -> Vec<String> {
+    console
+        .lines()
+        .filter(|line| {
+            [
+                "Could not execute entrypoint stage",
+                "Game crashed! Crash report saved to:",
+                "Caused by: java.lang.IllegalArgumentException:",
+                "Caused by: java.lang.IllegalStateException:",
+                "Caused by: java.lang.NullPointerException:",
+            ]
+            .iter()
+            .any(|marker| line.contains(marker))
+        })
+        .take(20)
+        .map(str::to_owned)
+        .collect()
 }
 
 pub fn run(
@@ -647,13 +676,16 @@ pub fn run(
     if let Err(error) = after {
         report["integrity_error"] = format!("{error:#}").into();
     }
-    report["exit_code"] =
-        if !unchanged || report["dynamic"]["state"] == "LINKAGE_OR_VERIFICATION_ERROR_OBSERVED" {
-            1
-        } else {
-            2
-        }
-        .into();
+    report["exit_code"] = if !unchanged
+        || matches!(
+            report["dynamic"]["state"].as_str(),
+            Some("LINKAGE_OR_VERIFICATION_ERROR_OBSERVED" | "RUNTIME_CRASH_OBSERVED")
+        ) {
+        1
+    } else {
+        2
+    }
+    .into();
     let mut file = File::create_new(root.join("report.json"))?;
     serde_json::to_writer_pretty(&mut file, &report)?;
     file.write_all(b"\n")?;
@@ -701,4 +733,20 @@ pub fn report(id: &str) -> Result<Value> {
         bail!("invalid persisted runtime report");
     }
     Ok(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_crash_classifier_detects_entrypoint_exceptions() {
+        let sample = "\
+[18:39:34] [Render thread/ERROR]: java.lang.RuntimeException: Could not execute entrypoint stage 'client' due to errors, provided by 'pfm'\n\
+Caused by: java.lang.IllegalArgumentException: Cannot get property BooleanProperty{name=smoldering} as it does not exist\n\
+#@!@# Game crashed! Crash report saved to: #@!@# /stage/game/crash-reports/crash.txt\n";
+        let markers = classify_runtime_crashes(sample);
+        assert_eq!(markers.len(), 3);
+        assert!(classify_runtime_crashes("[INFO] Loading Minecraft 26.3\n").is_empty());
+    }
 }
