@@ -43,7 +43,14 @@ while read -r expected url; do
         if printf '%s  %s\n' "$expected" "$local_jar" | sha256sum -c --status 2>/dev/null; then
             cp "$local_jar" "$dest.tmp"
         else
-            curl --fail --silent --show-error --location "$url" -o "$dest.tmp"
+            if ! curl --retry 3 --retry-max-time 45 --fail --silent --show-error --location "$url" -o "$dest.tmp"; then
+                case "$url" in
+                    https://repo.maven.apache.org/maven2/*)
+                        printf '%s\n' "Retrying $name from the Google-hosted Maven Central mirror" >&2
+                        curl --retry 3 --fail --silent --show-error --location "https://maven-central.storage-download.googleapis.com/maven2/$library" -o "$dest.tmp" ;;
+                    *) exit 1 ;;
+                esac
+            fi
         fi
         printf '%s  %s\n' "$expected" "$dest.tmp" | sha256sum -c --status
         mv "$dest.tmp" "$dest"
