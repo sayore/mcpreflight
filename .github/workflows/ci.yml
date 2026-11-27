@@ -42,6 +42,14 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap xvfb mesa-utils libegl-mesa0 libgl1-mesa-dri
+          # Allow this executable to create the namespaces checked by the probe.
+          sudo apparmor_parser -r <<'PROFILE'
+          abi <abi/4.0>,
+          include <tunables/global>
+          profile mcpreflight-ci-bwrap /usr/bin/bwrap flags=(unconfined) {
+            userns,
+          }
+          PROFILE
       - name: Test Rust workspace
         run: |
           rustup toolchain install 1.96.0 --profile minimal --component rustfmt
