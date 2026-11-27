@@ -30,17 +30,18 @@ mcpreflight repair verify "$PATCH_DIR/sophisticatedbackpacks-fluid-config-guard"
 
 ## 3. Manuelle Installation (nach Backup)
 
-1. Original-JARs außerhalb der Instanz sichern:
+1. Im Projektverzeichnis die Original-JARs außerhalb der Instanz sichern:
    ```sh
-   BACKUP_DIR="$HOME/cctg-mod-backups"
-   mkdir -p "$BACKUP_DIR"
-   cp -a "$INSTANCE/mods/aerialhell-0.7.9_fabric26.3.jar" \
+   MANIFEST=$(realpath ./fixtures/cctestgrounds-originals.sha256) &&
+   BACKUP_DIR=$(mktemp -d "$HOME/cctg-mod-backups.XXXXXX") &&
+   cp "$INSTANCE/mods/aerialhell-0.7.9_fabric26.3.jar" \
          "$INSTANCE/mods/graveyard-FABRIC-4.0.0+mc26.3.jar" \
          "$INSTANCE/mods/reliable_gliders-2.1.1+26.3-fabric.jar" \
          "$INSTANCE/mods/sophisticatedbackpacks-3.24.1.3-fabric-26.3.jar" \
-         "$BACKUP_DIR/"
-   sha256sum "$BACKUP_DIR"/*.jar
+         "$BACKUP_DIR/" &&
+   (cd "$BACKUP_DIR" && sha256sum -c "$MANIFEST") && printf 'Geprüftes Backup: %s\n' "$BACKUP_DIR"
    ```
+   Erst weitergehen, wenn der Pfad des geprüften Backups erscheint. Diesen Pfad für den Rollback aufbewahren.
 2. Verifizierte Ersatz-JARs kopieren (und in Prism mindestens **6 GiB JVM-Heap** für die 143 Mods konfigurieren):
    ```sh
    cp "$PATCH_DIR/aerialhell-graveyard-invoker/patched.jar" "$INSTANCE/mods/aerialhell-0.7.9_fabric26.3.jar"
@@ -51,18 +52,18 @@ mcpreflight repair verify "$PATCH_DIR/sophisticatedbackpacks-fluid-config-guard"
 
 ## 4. Rollback
 
+Die folgenden Befehle im Projektverzeichnis ausführen. In einer neuen Shell `BACKUP_DIR` auf den aufbewahrten Pfad und `INSTANCE` auf dieselbe Minecraft-Instanz setzen.
+
 ```sh
-cp "$BACKUP_DIR/aerialhell-0.7.9_fabric26.3.jar" "$INSTANCE/mods/aerialhell-0.7.9_fabric26.3.jar"
-cp "$BACKUP_DIR/graveyard-FABRIC-4.0.0+mc26.3.jar" "$INSTANCE/mods/graveyard-FABRIC-4.0.0+mc26.3.jar"
-cp "$BACKUP_DIR/reliable_gliders-2.1.1+26.3-fabric.jar" "$INSTANCE/mods/reliable_gliders-2.1.1+26.3-fabric.jar"
-cp "$BACKUP_DIR/sophisticatedbackpacks-3.24.1.3-fabric-26.3.jar" "$INSTANCE/mods/sophisticatedbackpacks-3.24.1.3-fabric-26.3.jar"
-sha256sum "$INSTANCE/mods/aerialhell-0.7.9_fabric26.3.jar" \
-          "$INSTANCE/mods/graveyard-FABRIC-4.0.0+mc26.3.jar" \
-          "$INSTANCE/mods/reliable_gliders-2.1.1+26.3-fabric.jar" \
-          "$INSTANCE/mods/sophisticatedbackpacks-3.24.1.3-fabric-26.3.jar"
+(
+    set -eu
+    : "${BACKUP_DIR:?}" "${INSTANCE:?}"
+    manifest=$(realpath ./fixtures/cctestgrounds-originals.sha256)
+    (cd "$BACKUP_DIR" && sha256sum -c "$manifest")
+    cp "$BACKUP_DIR/aerialhell-0.7.9_fabric26.3.jar" "$INSTANCE/mods/aerialhell-0.7.9_fabric26.3.jar"
+    cp "$BACKUP_DIR/graveyard-FABRIC-4.0.0+mc26.3.jar" "$INSTANCE/mods/graveyard-FABRIC-4.0.0+mc26.3.jar"
+    cp "$BACKUP_DIR/reliable_gliders-2.1.1+26.3-fabric.jar" "$INSTANCE/mods/reliable_gliders-2.1.1+26.3-fabric.jar"
+    cp "$BACKUP_DIR/sophisticatedbackpacks-3.24.1.3-fabric-26.3.jar" "$INSTANCE/mods/sophisticatedbackpacks-3.24.1.3-fabric-26.3.jar"
+    (cd "$INSTANCE/mods" && sha256sum -c "$manifest")
+)
 ```
-Erwartete Original-Hashes:
-- `e88d331981e3700e1f7b1acbc1a91b0d60f2c0a4bfced6c4a2652539b9daf8f1` (`aerialhell`)
-- `9da9acf4745db3c7ff326190b35cc31a3d947a856a442962c2f376d963f3ee3f` (`graveyard`)
-- `18959ca600fa26aaecb6e2db70cba3843070f72c1d19feff23c1e75d3fca2312` (`reliable_gliders`)
-- `d8a1997c4620d4ad1844128d954a188b94500144908de4e2bc3c12207df2eba3` (`sophisticatedbackpacks`)
