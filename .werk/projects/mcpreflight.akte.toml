@@ -3,7 +3,7 @@ id = "project.mcpreflight"
 kind = "project"
 name = "Minecraft Static Preflight"
 description = "Read-only static Fabric modpack and JVM linkage preflight."
-version = "0.1.0"
+version = "0.1.1"
 
 [owner]
 project = "mcpreflight"

@@ -3,7 +3,7 @@ id = "command.mcpreflight"
 kind = "command"
 name = "Minecraft Static Preflight CLI"
 description = "Scans a Prism Fabric instance without launching mod code."
-version = "0.1.0"
+version = "0.1.1"
 
 [owner]
 project = "mcpreflight"

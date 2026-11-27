@@ -320,7 +320,7 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "mcpreflight"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "mcpreflight-contracts"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -342,7 +342,7 @@ dependencies = [
 
 [[package]]
 name = "mcpreflight-instance"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "serde_json",
@@ -352,7 +352,7 @@ dependencies = [
 
 [[package]]
 name = "mcpreflight-orchestration"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "mcpreflight-contracts",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "mcpreflight-repair"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "mcpreflight-instance",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "mcpreflight-reporting"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "mcpreflight-contracts",
  "serde_json",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "mcpreflight-validation"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "mcpreflight-instance",

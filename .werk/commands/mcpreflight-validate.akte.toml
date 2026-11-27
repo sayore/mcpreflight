@@ -3,7 +3,7 @@ id = "command.mcpreflight.validate"
 kind = "command"
 name = "Isolated Minecraft runtime validation"
 description = "Runs an explicitly authorized read-only-source validation in a Linux Bubblewrap sandbox."
-version = "0.1.0"
+version = "0.1.1"
 
 [owner]
 project = "mcpreflight"
