@@ -38,6 +38,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - name: Install sandbox test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap xvfb mesa-utils libegl-mesa0 libgl1-mesa-dri
       - name: Test Rust workspace
         run: |
           rustup toolchain install 1.96.0 --profile minimal --component rustfmt
