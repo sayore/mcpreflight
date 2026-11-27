@@ -5,7 +5,7 @@ Zuletzt aktualisiert: 2026-11-25
 ## 1. Release-Stand
 
 - **Version / Tag**: `v0.1.0` (lokaler Git-Tag auf `main`, kein externer Push).
-- **Installierte CLI**: `~/.local/bin/mcpreflight` -> `/home/ameliek/repos/mcpreflight/target/release/mcpreflight`.
+- **Installierte CLI**: `~/.local/bin/mcpreflight` -> `<project>/target/release/mcpreflight`.
 - **Komponenten (`mcpreflight doctor`)**: InterMed, Fabric Loader 0.20.1, Uika, `AerialHellInvokerPatch`, `GraveyardSmolderingLightPatch`, `SophisticatedFluidConfigPatch`.
 - **Phase-4-Abschluss**: **VOLLSTÄNDIG QUALIFIZIERT (`run-8yBfZp`)** — alle 143 Mods von CCTestgrounds mit 4 disjunkten lokalen Patch-Artefakten, 0 entfernten Mods, 9/9 anwendbaren Verhaltens-/Save-/Reload-Cases `PASS`, 0 JVM-Linkage-/Verifier-/Mixin-Fehlern unter `-Xverify:all` und 3.023 unveränderten Produktionsdateien.
 
@@ -20,9 +20,9 @@ Zuletzt aktualisiert: 2026-11-25
 ## 3. Dokumentation & Artefaktpfade
 
 - Repo-Dokumentation: `README.md`, `RUNTIME_VALIDATION.md`, `PHASE4_REPORT.md`, `RELEASE_READINESS.md`, `CHANGELOG.md`, `INSTALL_AND_ROLLBACK.md`, `THIRD_PARTY_NOTICES.md`.
-- Validierungsmanifest: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/PHASE4_VALIDATION_MANIFEST.json`
-- Patch-Artefakte: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/patches/`
-- Synthetisches Fixture: `/run/media/ameliek/RuFS/mc/clients/prism-instances/mcpreflight-phase4-artifacts/mcpreflight-runtime-fixture.jar` (`78f59e9e7165be58d50c4278ac9a02514f61bb384a68be6ef3c8191ff0daad44`)
+- Validierungsmanifest: `/path/to/prism-instances/mcpreflight-phase4-artifacts/PHASE4_VALIDATION_MANIFEST.json`
+- Patch-Artefakte: `/path/to/prism-instances/mcpreflight-phase4-artifacts/patches/`
+- Synthetisches Fixture: `/path/to/prism-instances/mcpreflight-phase4-artifacts/mcpreflight-runtime-fixture.jar` (`78f59e9e7165be58d50c4278ac9a02514f61bb384a68be6ef3c8191ff0daad44`)
 
 ## 4. Nächster optionaler Schritt für den Benutzer
 

@@ -8,7 +8,19 @@
 ./install.sh
 ```
 
-Requires Rust 1.94+, Cargo, Git, curl, patch, SHA-256 tooling and a JDK with `javac`. The one-time installation fetches pinned public dependencies without authentication, validates Maven artifacts by SHA-256, builds the CLI, and symlinks `~/.local/bin/mcpreflight` to this project's release binary. Re-run the script to rebuild the pinned Uika bridge on updates. Keep the project directory in place after installing.
+Requires Linux, Rust 1.94+, Cargo, Git, curl, patch, SHA-256 tooling and a JDK with `javac` (JDK 25 for the acceptance suite). The one-time installation fetches pinned public dependencies without authentication, validates Maven artifacts by SHA-256, builds the CLI, and symlinks `~/.local/bin/mcpreflight` to this project's release binary. Re-run the script to rebuild the pinned Uika bridge on updates. Keep the project directory in place after installing.
+
+## Test a source release
+
+Run these commands from a clean checkout. The acceptance suite creates a temporary Prism instance and generates its own test JARs.
+
+```sh
+cargo test --locked --workspace
+./install.sh --build-only
+python3 tests/acceptance.py
+```
+
+GitHub Actions runs these checks on pushes and pull requests and scans Git history and the source archive for credentials. Distribute the Git source archive. Build products, downloaded components, game files and locally adapted mods stay on the operator's machine. The separate runtime qualification procedure is in [RUNTIME_VALIDATION.md](RUNTIME_VALIDATION.md).
 
 ```sh
 mcpreflight doctor

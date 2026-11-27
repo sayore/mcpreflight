@@ -2,7 +2,7 @@
 
 Datum: 2026-11-25  
 Release-Tag: `v0.1.0`  
-Zielinstanz (read-only): `/run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft`  
+Zielinstanz (read-only): `CCTestgrounds/minecraft`
 Minecraft / Loader: `26.3` / `Fabric Loader 0.20.1` / `Temurin Java 25.0.4.1`
 
 ## Gesamtergebnis
@@ -59,4 +59,4 @@ Alle 4 disjunkten, hashgebundenen lokalen Reparaturartefakte wurden statisch und
 
 ## 3. Integrität der produktiven Instanz
 
-Alle **3.023** Dateien in `/run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft` blieben über sämtliche Läufe und Regressionstests nachweislich unverändert (`unchanged: true`, `changed: []`).
+Alle **3.023** Dateien in `/path/to/prism-instances/CCTestgrounds/minecraft` blieben über sämtliche Läufe und Regressionstests nachweislich unverändert (`unchanged: true`, `changed: []`).

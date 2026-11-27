@@ -24,8 +24,7 @@ const AERIAL_TWEAKER: &str = "aerialhell.classtweaker";
 const AERIAL_MIXINS: &str = "aerialhell.mixins.json";
 const AERIAL_SHADOW_TROLL: &str =
     "fr/factionbedrock/aerialhell/Entity/Monster/Shadow/ShadowTrollEntity.class";
-const AERIAL_INVOKER_CLASS: &str =
-    "fr/factionbedrock/aerialhell/Mixin/MobSunBurnInvoker.class";
+const AERIAL_INVOKER_CLASS: &str = "fr/factionbedrock/aerialhell/Mixin/MobSunBurnInvoker.class";
 const AERIAL_WIDENING_LINE: &str =
     "accessible method net/minecraft/world/entity/Mob isSunBurnTick ()Z";
 
@@ -322,8 +321,12 @@ fn components_home() -> Result<PathBuf> {
     let home = project.join(".components");
     ensure!(
         home.join("repair/AerialHellInvokerPatch.class").is_file()
-            && home.join("repair/GraveyardSmolderingLightPatch.class").is_file()
-            && home.join("repair/SophisticatedFluidConfigPatch.class").is_file()
+            && home
+                .join("repair/GraveyardSmolderingLightPatch.class")
+                .is_file()
+            && home
+                .join("repair/SophisticatedFluidConfigPatch.class")
+                .is_file()
             && home.join("jars/asm-9.10.1.jar").is_file(),
         "repair ASM helper missing; run install.sh"
     );
@@ -517,9 +520,9 @@ fn transform_graveyard_smoldering(original: &[u8], java: &Path) -> Result<(Vec<u
         );
     }
     ensure!(
-        entries
-            .get("LICENSE")
-            .is_some_and(|(_, bytes)| String::from_utf8_lossy(bytes).contains("GNU GENERAL PUBLIC LICENSE")),
+        entries.get("LICENSE").is_some_and(
+            |(_, bytes)| String::from_utf8_lossy(bytes).contains("GNU GENERAL PUBLIC LICENSE")
+        ),
         "embedded GPL-3.0 LICENSE missing"
     );
     let fmj: Value = serde_json::from_slice(
@@ -622,9 +625,9 @@ fn transform_sophisticated_fluid(original: &[u8], java: &Path) -> Result<(Vec<u8
         );
     }
     ensure!(
-        entries
-            .get("LICENSE")
-            .is_some_and(|(_, bytes)| String::from_utf8_lossy(bytes).contains("GNU GENERAL PUBLIC LICENSE")),
+        entries.get("LICENSE").is_some_and(
+            |(_, bytes)| String::from_utf8_lossy(bytes).contains("GNU GENERAL PUBLIC LICENSE")
+        ),
         "embedded GPL-3.0 LICENSE missing"
     );
     let fmj: Value = serde_json::from_slice(
@@ -916,11 +919,18 @@ pub fn build(id: &str, path: &Path, output: &Path, allow_local_adaptation: bool)
 pub fn verify(path: &Path) -> Result<Value> {
     let root = if path.join("manifest.json").is_file() {
         path.to_owned()
-    } else if path.join("reliable-gliders-emi-mitigation/manifest.json").is_file() {
+    } else if path
+        .join("reliable-gliders-emi-mitigation/manifest.json")
+        .is_file()
+    {
         path.join("reliable-gliders-emi-mitigation")
     } else if path.join(AERIAL_PATCH_ID).join("manifest.json").is_file() {
         path.join(AERIAL_PATCH_ID)
-    } else if path.join(GRAVEYARD_PATCH_ID).join("manifest.json").is_file() {
+    } else if path
+        .join(GRAVEYARD_PATCH_ID)
+        .join("manifest.json")
+        .is_file()
+    {
         path.join(GRAVEYARD_PATCH_ID)
     } else if path.join(SOPH_PATCH_ID).join("manifest.json").is_file() {
         path.join(SOPH_PATCH_ID)
@@ -973,7 +983,10 @@ pub fn verify(path: &Path) -> Result<Value> {
                     && manifest["delta"] == delta,
                 "artifact or manifest does not match the deterministic approved delta"
             );
-            ensure!(manifest["plan"] == explain(FINAL_ID)?, "repair plan differs");
+            ensure!(
+                manifest["plan"] == explain(FINAL_ID)?,
+                "repair plan differs"
+            );
             Ok(
                 json!({"state":"STATIC_INVOKER_PATCH_VERIFIED","finding_id":FINAL_ID,
                 "source_sha256":AERIAL_SHA256,"patched_sha256":digest(&actual),"delta":delta,
@@ -1016,10 +1029,7 @@ pub fn verify(path: &Path) -> Result<Value> {
                     && manifest["delta"] == delta,
                 "artifact or manifest does not match the deterministic approved delta"
             );
-            ensure!(
-                manifest["plan"] == explain(SOPH_ID)?,
-                "repair plan differs"
-            );
+            ensure!(manifest["plan"] == explain(SOPH_ID)?, "repair plan differs");
             Ok(
                 json!({"state":"STATIC_FLUID_CONFIG_PATCH_VERIFIED","finding_id":SOPH_ID,
                 "source_sha256":SOPH_SHA256,"patched_sha256":digest(&actual),"delta":delta,

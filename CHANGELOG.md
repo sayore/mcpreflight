@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added Linux source-release CI for Rust tests, adapter builds, synthetic Fabric scans and redacted credential scans of Git history and the source archive.
+- Added `./install.sh --build-only` for checkout-local builds and verified backups for the four qualified CCTestgrounds mods.
+
 ## [0.1.0] - 2026-11-25
 
 ### Added

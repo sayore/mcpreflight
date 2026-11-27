@@ -213,7 +213,12 @@ fn main() -> ExitCode {
                     output,
                     instance,
                     allow_local_adaptation,
-                } => mcpreflight_repair::build(&finding_id, &instance, &output, allow_local_adaptation),
+                } => mcpreflight_repair::build(
+                    &finding_id,
+                    &instance,
+                    &output,
+                    allow_local_adaptation,
+                ),
                 RepairCommand::Verify { path } => mcpreflight_repair::verify(&path),
                 RepairCommand::Validate {
                     patch_id,

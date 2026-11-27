@@ -1,9 +1,14 @@
 #!/bin/sh
 set -eu
 
+case "$#:${1:-}" in
+    0:|1:--build-only) ;;
+    *) echo 'Usage: ./install.sh [--build-only]' >&2; exit 2 ;;
+esac
+
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 components="$root/.components"
-mkdir -p "$components/source" "$components/jars" "$components/fabric" "$components/repair" "$HOME/.local/bin"
+mkdir -p "$components/source" "$components/jars" "$components/fabric" "$components/repair"
 
 checkout() {
     name=$1
@@ -60,6 +65,10 @@ javac --release 17 -cp "$components/jars/*" -d "$components/fabric" "$root/adapt
 javac --release 17 -cp "$components/jars/*" -d "$components/repair" "$root/adapters/repair/AerialHellInvokerPatch.java" "$root/adapters/repair/GraveyardSmolderingLightPatch.java" "$root/adapters/repair/SophisticatedFluidConfigPatch.java"
 
 cargo build --locked --release --manifest-path "$root/Cargo.toml" --target-dir "$root/target"
+if [ "${1:-}" = --build-only ]; then
+    exec "$root/target/release/mcpreflight" doctor
+fi
+mkdir -p "$HOME/.local/bin"
 link="$HOME/.local/bin/mcpreflight"
 if [ -e "$link" ] || [ -L "$link" ]; then
     if [ "$(readlink "$link")" != "$root/target/release/mcpreflight" ]; then

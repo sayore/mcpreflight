@@ -142,9 +142,17 @@ fn patch_directory(path: &Path) -> Result<PathBuf> {
         Ok(path.join(PATCH_ID_EMI))
     } else if path.join(PATCH_ID_AERIAL).join("manifest.json").is_file() {
         Ok(path.join(PATCH_ID_AERIAL))
-    } else if path.join(PATCH_ID_GRAVEYARD_LIGHT).join("manifest.json").is_file() {
+    } else if path
+        .join(PATCH_ID_GRAVEYARD_LIGHT)
+        .join("manifest.json")
+        .is_file()
+    {
         Ok(path.join(PATCH_ID_GRAVEYARD_LIGHT))
-    } else if path.join(PATCH_ID_SOPH_FLUID).join("manifest.json").is_file() {
+    } else if path
+        .join(PATCH_ID_SOPH_FLUID)
+        .join("manifest.json")
+        .is_file()
+    {
         Ok(path.join(PATCH_ID_SOPH_FLUID))
     } else {
         Ok(path.join(PATCH_ID_EMI))

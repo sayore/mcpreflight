@@ -15,7 +15,7 @@
 
 ```sh
 PATCH_DIR="$HOME/mcpreflight-patches"
-INSTANCE="/run/media/ameliek/RuFS/mc/clients/prism-instances/CCTestgrounds/minecraft"
+INSTANCE="/path/to/prism-instances/CCTestgrounds/minecraft"
 
 mcpreflight repair build FINAL_METHOD_OVERRIDE --instance "$INSTANCE" --output "$PATCH_DIR" --allow-local-adaptation
 mcpreflight repair build GRAVEYARD_SMOLDERING_LIGHT --instance "$INSTANCE" --output "$PATCH_DIR" --allow-local-adaptation

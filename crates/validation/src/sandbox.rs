@@ -244,7 +244,13 @@ fn probe_xvfb_mesa(stage: &Path) -> Result<Value> {
         "test \"$DISPLAY\" = :91 && test -S /tmp/.X11-unix/X91 && printf 'OpenGL renderer string: Xvfb-only\\n'"
     };
     let output = gfx
-        .args(["/usr/bin/sh", "/input/launch.sh", "/usr/bin/sh", "-ec", script])
+        .args([
+            "/usr/bin/sh",
+            "/input/launch.sh",
+            "/usr/bin/sh",
+            "-ec",
+            script,
+        ])
         .output()
         .context("running synthetic Xvfb/Mesa probe")?;
     ensure!(

@@ -12,6 +12,8 @@
 | OW2 ASM | `9.10.1` (`asm`, `asm-tree`, `asm-commons`, `asm-analysis`) | Bytecode inspection & deterministic Invoker patching | BSD-3-Clause (`repo1.maven.org`, SHA-256 pinned in `adapters/fabric/artifacts.tsv`) |
 | Google Gson | `2.14.0` | JSON serialization in Java adapters | Apache-2.0 (`repo1.maven.org`, SHA-256 pinned in `adapters/fabric/artifacts.tsv`) |
 
+The pinned InterMed source declares MIT in its LICENSE. The pinned Uika Java CLI declares Apache License 2.0 in its publication metadata (`cli-java/build.gradle.kts`). The local patch modifies its scanner to support absolute linkage analysis. The accompanying [Apache License 2.0](adapters/uika/LICENSE-APACHE-2.0.txt) covers upstream portions of that patch.
+
 ## Rust Workspace Crates
 
 Managed and locked via `Cargo.lock` (`anyhow`, `clap`, `flate2`, `serde`, `serde_json`, `sha2`, `tempfile`, `zip` — standard MIT / Apache-2.0 ecosystem crates).
